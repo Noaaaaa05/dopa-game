@@ -75,6 +75,8 @@ export function baseStats() {
     satSpd: 1, satSlots: 0, satPow: 0, bossHeal: 0, guard: 0, depthHeal: 0, eliteGold: 1, artCd: 1, artPow: 0,
     gearDrop: 1, gearLuck: 0, spBossDmg: 1, bossRush: 0, matMul: 1, rdMul: 1, lowLifeCrit: 0, bossChoices: 0,
     triumph: 0, openMul: 0, critNo: false,
+    lgCritAdd: 0, lgElemAdd: 0, tagAdd: {}, kindLg: {}, bossAb: {}, hpLgAdd2: 0, satMax: 8, mirrorSats: false,
+    noGolden: false, judgement: false, runLimit: 0, deepHp: 0, allMats: false, oneLife: false, noTap: false, areaCut: 0,
   };
 }
 

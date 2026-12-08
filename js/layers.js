@@ -4,6 +4,19 @@ import { N, ZERO } from './big.js';
 import { fmtMulLog, fmt } from './util.js';
 import { CARDS, RARITY } from './data.js';
 import { smApplyPerm } from './constel.js';
+import { labApplyPerm } from './lab.js';
+
+/** 収集による永続ボーナス (装備図鑑・衛星・ボス図鑑・宙域踏破) */
+export function collectPerm(meta, P) {
+  const nG = meta.gear ? Object.keys(meta.gear.codex || {}).length : 0;
+  const nS = meta.sats ? Object.keys(meta.sats.own || {}).length : 0;
+  const nB = meta.dex ? Object.keys(meta.dex.boss || {}).length : 0;
+  const nA = meta.area ? Object.values(meta.area.clr || {}).filter((v) => v > 0).length : 0;
+  P.lgAll += lg(1.02) * nG + lg(1.05) * nB + lg(2) * nA;
+  P.lgAuto += lg(1.03) * nS;
+  P.lgCore += lg(1.5) * nA;
+  P.collect = { nG, nS, nB, nA };
+}
 
 const LG2 = Math.log10(2);
 const lg = (x) => Math.log10(x);
@@ -350,6 +363,19 @@ export const CHALLENGES = [
     rew: (t) => `転生ポイント×${(1 + t).toFixed(1)}`, eff: (P, t) => { P.lgPt[1] += lg(1 + t); } },
   { id: 'ch_heavy', name: '重圧の試練', icon: 'gravity', goal: 200, step: 40, rule: '深度が深いほど敵HPがさらに増える(深度100ごとに×1000)',
     rew: (t) => `覚醒ポイント×${(1 + 0.5 * t).toFixed(1)}`, eff: (P, t) => { P.lgPt[2] += lg(1 + 0.5 * t); } },
+  // ── v3: 特殊戦の解放(深度200 または 転生)で挑める試練 ──
+  { id: 'ch_nocrit', name: '凡撃の試練', icon: 'crit', goal: 100, step: 30, arena: true, rule: '会心が一切発生しない',
+    rew: (t) => `会心倍率+${(0.2 * t).toFixed(1)}、全ダメージ${M(0.5 * t)}`, eff: (P, t) => { P.critDmg += 0.2 * t; P.lgAll += 0.5 * t; } },
+  { id: 'ch_cardlim', name: '五紋の試練', icon: 'card', goal: 100, step: 30, arena: true, rule: '星紋は5種類までしか持てない',
+    rew: (t) => `星紋の運+${5 * t}%、全ダメージ${M(0.5 * t)}`, eff: (P, t) => { P.luck += 0.05 * t; P.lgAll += 0.5 * t; } },
+  { id: 'ch_time', name: '十分の試練', icon: 'hourglass', goal: 80, step: 25, arena: true, rule: 'ランは10分で終了する',
+    rew: (t) => `ラン開始時の光子+${10 * t}体分、全ダメージ${M(0.5 * t)}`, eff: (P, t) => { P.startGold += 10 * t; P.lgAll += 0.5 * t; } },
+  { id: 'ch_onelife', name: '一命の試練', icon: 'heart', goal: 100, step: 30, arena: true, rule: '最大ライフが1になる',
+    rew: (t) => `ボスの制限時間+${t}秒、全ダメージ${M(0.5 * t)}`, eff: (P, t) => { P.bossTime += t; P.lgAll += 0.5 * t; } },
+  { id: 'ch_rgear', name: '無作為の試練', icon: 'weapon', goal: 100, step: 30, arena: true, rule: '装備が無作為な装備に置き換わり、ボスを倒すたびに入れ替わる',
+    rew: (t) => `獲得星核${M(0.3 * t)}、全ダメージ${M(0.5 * t)}`, eff: (P, t) => { P.lgCore += 0.3 * t; P.lgAll += 0.5 * t; } },
+  { id: 'ch_dream', name: '夢幻の試練', icon: 'star', goal: 100, step: 30, arena: true, rule: 'ボスを倒すたび、別の宙域の特殊ルールが掛かる',
+    rew: (t) => `流れ星の報酬+${10 * t}%、全ダメージ${M(0.5 * t)}`, eff: (P, t) => { P.starPower += 0.1 * t; P.lgAll += 0.5 * t; } },
   { id: 'ch_mono', name: '単色の試練', icon: 'wave', goal: 200, step: 40, rule: '最初に獲得した星紋と同じ属性の星紋しか出現しない',
     rew: (t) => `属性シナジーが強化(全ダメージ${M(2 * t)}、シナジー必要数-${Math.min(1, Math.floor(t / 5))})`, eff: (P, t) => { P.lgAll += 2 * t; if (t >= 5) P.synNeed += 1; } },
 ];
@@ -425,6 +451,9 @@ export function computePerm(meta, opts = {}) {
   }
   // 星図 (放置報酬など永続側に効くノード)
   if (!opts.noL1) smApplyPerm(meta, P);
+  // 研究・収集 (v3)
+  labApplyPerm(meta, P);
+  collectPerm(meta, P);
   // 試練
   for (const c of CHALLENGES) {
     const t = (meta.chal && meta.chal[c.id]) || 0;

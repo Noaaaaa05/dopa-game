@@ -5,7 +5,7 @@ import { newMeta, newLayerState, defaultAuto } from './game.js';
 const KEY = 'lumina-break-save-v1';      // 互換性のためキー名は据え置き (中身は v2)
 const BACKUP = 'lumina-break-save-v1-bak';
 const PRE2 = 'lumina-break-save-v1-pre2'; // v1 → v2 移行前の原本 (念のため保管)
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export function defaultSettings() {
   return {
@@ -60,6 +60,32 @@ export function migrateMeta(raw) {
   for (const id in (m.discovered || {})) if (m.discovered[id] && !m.codex[id]) m.codex[id] = { n: 1, lv: 1, evo: 0, t: 0 };
   if (!Array.isArray(m.life.pc)) m.life.pc = [0, 0, 0, 0, 0, 0];
   m.universe = num(m.universe);
+  // v3: 装備・衛星・必殺技・宙域・研究などの器を整える (壊れていても進行を失わないよう個別に修復)
+  const obj = (v) => v && typeof v === 'object' && !Array.isArray(v);
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  m.gear.inv = arr(m.gear.inv).filter((it) => it && typeof it === 'object' && typeof it.b === 'string' && typeof it.r === 'string');
+  for (const it of m.gear.inv) { it.il = num(it.il, 1); it.lv = num(it.lv); it.ev = num(it.ev); it.aw = num(it.aw); it.a = arr(it.a); it.u = num(it.u); }
+  if (!obj(m.gear.eq)) m.gear.eq = {};
+  for (const s in m.gear.eq) if (!m.gear.inv.some((it) => it.u === m.gear.eq[s])) delete m.gear.eq[s];
+  m.gear.uid = Math.max(num(m.gear.uid, 1), ...m.gear.inv.map((it) => it.u + 1), 1);
+  if (!obj(m.gear.codex)) m.gear.codex = {};
+  if (!obj(m.mats)) m.mats = {};
+  for (const k in m.mats) m.mats[k] = Math.max(0, Math.floor(num(m.mats[k])));
+  if (!obj(m.sats.own)) m.sats.own = {};
+  m.sats.form = arr(m.sats.form).filter((id) => m.sats.own[id]);
+  if (!obj(m.arts.own)) m.arts.own = {};
+  m.arts.eq = arr(m.arts.eq).filter((id) => m.arts.own[id]);
+  if (!obj(m.arts.cond)) m.arts.cond = {};
+  if (!obj(m.area.clr)) m.area.clr = {};
+  if (!obj(m.area.best)) m.area.best = {};
+  m.pact.on = arr(m.pact.on);
+  m.lab.q = arr(m.lab.q).filter((q) => q && typeof q.id === 'string');
+  if (!obj(m.lab.done)) m.lab.done = {};
+  m.lab.rd = num(m.lab.rd); m.lab.rdTotal = num(m.lab.rdTotal);
+  for (const k of ['boss', 'en', 'hid']) if (!obj(m.dex[k])) m.dex[k] = {};
+  m.presets = arr(m.presets);
+  if (!obj(m.life.spByKind)) m.life.spByKind = {};
+  m.arena.keys = num(m.arena.keys, 1);
   return m;
 }
 
