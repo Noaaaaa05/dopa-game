@@ -678,7 +678,7 @@ export class UI {
           if (c.mat) desc += `<br><small class="mat">素材「${c.mat.map((x) => CARD_MAP[x].name).join('」「')}」を消費して融合</small>`;
           lvTag = `<span class="sc-lv ${lv ? '' : known ? 'new' : 'new first'}">${lv ? `Lv${lv}→${lv + 1}` : known ? 'NEW' : '初発見'}</span>`;
         }
-        const badges = (c.hidden ? '<span class="sc-badge hid">隠し</span>' : '') + (c.mat ? '<span class="sc-badge fus">融合</span>' : '');
+        const badges = c.hidden ? '<span class="sc-badge hid">隠し</span>' : '';
         const card = h(`<div class="scard ${c.r} ${c.curse ? 'curse' : ''} ${evo ? 'evo' : ''}" style="--tc:${t.color}" data-id="${id}">
           <div class="scard-in">
             <div class="sc-ico">${icon(t.icon)}</div>

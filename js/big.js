@@ -11,15 +11,17 @@ export class N {
     if (x instanceof N) return x;
     if (typeof x === 'number') return N.fromNumber(x);
     if (typeof x === 'string') {
-      if (x.charCodeAt(0) === 78 && x.charCodeAt(1) === 58) return N.fromLog(parseFloat(x.slice(2)));
+      if (x.charCodeAt(0) === 78 && x.charCodeAt(1) === 58) return N.safeLog(parseFloat(x.slice(2)));
       return N.fromNumber(parseFloat(x));
     }
-    if (x && typeof x.l === 'number') return N.fromLog(x.l);
+    if (x && typeof x.l === 'number') return N.safeLog(x.l);
     return ZERO;
   }
+  /** 読み込んだデータ用: 有限でない値 (NaN・無限大) は 0 として扱う */
+  static safeLog(l) { return Number.isFinite(l) ? new N(l) : ZERO; }
   /** JSON.parse 用の復元関数 */
   static reviver(k, v) {
-    return typeof v === 'string' && v.length > 2 && v.charCodeAt(0) === 78 && v.charCodeAt(1) === 58 ? N.fromLog(parseFloat(v.slice(2))) : v;
+    return typeof v === 'string' && v.length > 2 && v.charCodeAt(0) === 78 && v.charCodeAt(1) === 58 ? N.safeLog(parseFloat(v.slice(2))) : v;
   }
   static max(a, b) { return N.from(a).l >= N.from(b).l ? N.from(a) : N.from(b); }
   static min(a, b) { return N.from(a).l <= N.from(b).l ? N.from(a) : N.from(b); }

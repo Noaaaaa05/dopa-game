@@ -810,3 +810,18 @@ body.ingame .toast.out { animation: toastOutB .3s forwards; }
 .set-row.col { flex-direction: column; align-items: stretch; gap: 6px; }
 .set-row.col .seg { justify-content: stretch; } .set-row.col .seg button { flex: 1; padding: 7px 4px; }
 .sc-lv.new.first { background: rgba(255,213,77,.2); color: var(--gold); }
+.title-wrap > * { flex-shrink: 0; }
+.title-wrap.dense .title-stats { gap: 5px; min-height: 0; }
+.title-wrap.dense .stat-pill { padding: 4px 9px; font-size: 11px; gap: 4px; }
+.title-wrap.dense .stat-pill b { font-size: 13px; }
+.title-wrap.dense .stat-pill .ico { width: 14px; height: 14px; }
+@media (max-width: 360px) {
+  .nd { width: 46px; margin-left: -23px; margin-top: -20px; }
+  .nd-o { width: 38px; height: 38px; }
+  .nd-o .ico { width: 19px; height: 19px; }
+  .nd.k-key .nd-o { width: 44px; height: 44px; } .nd.k-key { margin-top: -23px; }
+  .nd-lv { top: 26px; font-size: 8px; }
+  .nd-n { font-size: 8.5px; }
+  .title-grid.dense { gap: 5px; }
+  .title-grid.dense .tile { font-size: 10px; }
+}

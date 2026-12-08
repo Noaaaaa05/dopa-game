@@ -56,7 +56,16 @@ class App {
     window.addEventListener('touchend', unlock, { passive: true });
     setTimeout(() => document.getElementById('boot').classList.add('hide'), 150);
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register('sw.js').catch(() => {});
+      // 新しいバージョンが届いたら、保存してから安全なタイミング (タイトル画面) で読み込み直す
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController || this.updateReady) return;
+        this.updateReady = true;
+        this.save();
+        if (this.screen === 'title' && !this.ui.modals.length) this.reloadForUpdate();
+        else this.ui.toast('新しいバージョンがあります', 'タイトルに戻ると更新されます', 'info', 'info', 4000);
+      });
     }
   }
 
@@ -75,9 +84,15 @@ class App {
   }
 
   // ───────── 画面遷移 ─────────
+  reloadForUpdate() {
+    this.save();
+    this.save = () => {};
+    location.reload();
+  }
   toTitle(boot = false) {
     if (this.game.run) { this.pendingRun = this.game.run; this.savedAt = Date.now(); this.game.run = null; }
     this.save();
+    if (this.updateReady && !boot) { this.reloadForUpdate(); return; }
     this.screen = 'title';
     this.ui.clearHints();
     this.ui.showScreen('scr-title');
@@ -399,6 +414,7 @@ class App {
   exportSave() { return Save.exportString(this.game.meta, this.game.run || this.pendingRun, this.settings); }
   importSave(str) {
     Save.importString(str);
+    this.save = () => {}; // 再読み込み時の自動保存で、読み込んだデータを上書きしない
     location.reload();
   }
   wipe() {

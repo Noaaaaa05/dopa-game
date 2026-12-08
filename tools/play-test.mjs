@@ -10,7 +10,7 @@ const fs = await import('node:fs');
 fs.mkdirSync(OUT, { recursive: true });
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ ...devices['iPhone 14'], deviceScaleFactor: 2 });
+const ctx = await browser.newContext({ ...devices[process.env.DEVICE || 'iPhone 14'] });
 const page = await ctx.newPage();
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(`[${m.type()}] ${m.text()}`); });
