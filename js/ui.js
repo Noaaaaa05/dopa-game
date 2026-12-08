@@ -1,11 +1,14 @@
 // DOM UI: パネル・モーダル・トースト・ヒント
 import {
   UPGRADES, UPGRADE_MAP, CARDS, CARD_MAP, TAGS, TAG_ORDER, SYNERGY, RARITY, META, CORES, CORE_MAP,
-  ROUTE_MAP, ACHIEVEMENTS, zoneOf, TIER_NAMES,
+  ROUTE_MAP, ACHIEVEMENTS, zoneOf, TIER_NAMES, EVO_NAMES, EVO_PERK, SETS,
 } from './data.js';
-import { upValue } from './game.js';
-import { fmt, fmtTime, fmtPct } from './util.js';
+import { upValueLog } from './game.js';
+import { N } from './big.js';
+import { fmt, fmtTime, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
+import { LAYERS, CHAL_MAP, chalGoal } from './layers.js';
+import { LayerUI } from './ui-layers.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -41,15 +44,14 @@ export class UI {
       this.app.sound.ui();
       if (await this.confirm('現在のランを終了し、星核を受け取って新たに出撃しますか？', '帰還する')) this.app.abandonAndStart();
     });
-    document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
+    // タイトルのタイル・リンク (タイルは解放状況に応じて動的に生成するので委譲で受ける)
+    document.getElementById('app').addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('[data-open]');
+      if (!b || !$('scr-title').contains(b)) return;
       this.app.sound.unlock(); this.app.sound.ui();
-      const k = b.dataset.open;
-      if (k === 'meta') this.showMeta();
-      else if (k === 'cores') this.showCores();
-      else if (k === 'ach') this.showAch();
-      else if (k === 'settings') this.showSettings();
-      else if (k === 'help') this.showHelp();
-    }));
+      this.open(b.dataset.open);
+    });
+    $('btn-layer').addEventListener('click', () => { this.app.sound.ui(); this.showHub(); });
     this.buildUpgrades();
     this.hintLayer = h('<div id="hint-global" style="position:fixed;inset:0;z-index:60;pointer-events:none"></div>');
     $('app').appendChild(this.hintLayer);
@@ -75,26 +77,57 @@ export class UI {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
     document.body.classList.toggle('ingame', id === 'scr-game');
   }
+  open(k) {
+    const map = {
+      meta: () => this.showMeta(), cores: () => this.showCores(), ach: () => this.showAch(), settings: () => this.showSettings(),
+      help: () => this.showHelp(), hub: () => this.showHub(), codex: () => this.showCodex(), chal: () => this.showChallenges(),
+      furnace: () => this.showFurnace(), laws: () => this.showLaws(), auto: () => this.showAuto(),
+    };
+    if (map[k]) map[k]();
+  }
   updateTitle() {
-    const m = this.g.meta;
-    const run = this.app.pendingRun || this.g.run;
+    const g = this.g, m = g.meta, P = g.P;
+    const run = this.app.pendingRun || g.run;
     const core = CORE_MAP[m.core] || CORE_MAP.white;
-    $('title-stats').innerHTML = `
-      <span class="stat-pill">${icon('flag')}最高深度 <b>${m.best}</b></span>
+    let pills = `<span class="stat-pill">${icon('flag')}最高深度 <b>${m.best}</b></span>
       <span class="stat-pill core">${icon('core')}星核 <b>${fmt(m.cores)}</b></span>`;
+    for (let k = 1; k <= 5; k++) {
+      const Lk = m.L[k];
+      if (!g.layerUnlocked(k) && Lk.total.zero) continue;
+      pills += `<span class="stat-pill lay" style="--lc:${LAYERS[k].color}">${icon(LAYERS[k].icon)}${LAYERS[k].ps} <b>${fmt(Lk.pts)}</b></span>`;
+    }
+    if (m.universe > 0) pills += `<span class="stat-pill lay" style="--lc:#fff3b0">${icon('genesis')}第${m.universe + 1}宇宙</span>`;
+    if (pills !== this.cache.titlePills) { $('title-stats').innerHTML = pills; this.cache.titlePills = pills; }
     if (run) {
       $('btn-start').querySelector('.btn-main').textContent = '続きから';
-      $('start-sub').textContent = `深度 ${run.depth} ・ ${CORE_MAP[run.core].name}`;
+      $('start-sub').textContent = `深度 ${run.depth} ・ ${CORE_MAP[run.core].name}${run.chal ? ' ・ ' + CHAL_MAP[run.chal].name : ''}`;
       $('btn-abandon').hidden = false;
     } else {
       $('btn-start').querySelector('.btn-main').textContent = '出撃';
       $('start-sub').textContent = `${core.name}で挑む`;
       $('btn-abandon').hidden = true;
     }
-    const afford = META.filter((x) => this.g.metaUnlocked(x.id) && this.g.metaLv(x.id) < x.max && this.g.metaCost(x.id) <= m.cores).length;
-    const bm = $('badge-meta'); bm.hidden = !afford; bm.textContent = afford;
-    const newCores = CORES.filter((c) => this.g.coreUnlocked(c.id) && !(m.seenCores || {})[c.id] && c.id !== 'white').length;
-    const bc = $('badge-cores'); bc.hidden = !newCores; bc.textContent = newCores;
+    // タイル (解放済みの機能だけ並べる)
+    const afford = META.filter((x) => g.metaUnlocked(x.id) && g.metaLv(x.id) < x.max && g.metaCost(x.id).lte(m.cores)).length;
+    const newCores = CORES.filter((c) => g.coreUnlocked(c.id) && !(m.seenCores || {})[c.id] && c.id !== 'white').length;
+    let ready = 0;
+    for (let k = 1; k <= 5; k++) if (g.canPrestige(k)) ready++;
+    const hubOn = m.best >= 60 || g.layerUnlocked(1);
+    const anyAuto = Object.keys(P.auto).length > 0;
+    const tiles = [
+      ['meta', 'constellation', '星図', afford, ''],
+      ['cores', 'core', '核', newCores, ''],
+      hubOn ? ['hub', 'rebirth', '輪廻', ready, 'hub', ready ? 'glow' : ''] : null,
+      Object.keys(m.codex).length ? ['codex', 'book', '図鑑', 0, 'codex'] : null,
+      P.chal ? ['chal', 'flag', '試練', 0, 'chal'] : null,
+      P.furnace ? ['furnace', 'furnace', '次元炉', 0, 'furn'] : null,
+      P.laws ? ['laws', 'law', '創世の律', 0, 'law'] : null,
+      anyAuto ? ['auto', 'auto', '自動化', 0, 'auto'] : null,
+      ['ach', 'trophy', '実績', 0, 'ach'],
+      ['settings', 'settings', '設定', 0, 'set'],
+    ].filter(Boolean);
+    const html = tiles.map(([k, ic, name, badge, cls, extra]) => `<button class="tile t-${cls || k} ${extra || ''}" data-open="${k}"><span class="tile-ico">${icon(ic)}</span><span>${name}</span>${badge ? `<em class="badge">${badge}</em>` : ''}</button>`).join('');
+    if (html !== this.cache.titleTiles) { $('title-grid').innerHTML = html; this.cache.titleTiles = html; }
   }
 
   // ───────── 強化パネル ─────────
@@ -151,9 +184,9 @@ export class UI {
       let n = 1;
       if (this.buyMode === 'max') n = Math.max(1, g.upMaxAffordable(u.id));
       else n = Math.max(1, Math.min(this.buyMode, u.max - L));
-      const cost = maxed ? 0 : g.upCostN(u.id, n);
-      const can = !maxed && cost <= r.photons;
-      const key = `${L}|${n}|${can}|${maxed}|${Math.round(Math.log10(cost + 1) * 100)}`;
+      const cost = maxed ? null : g.upCostN(u.id, n);
+      const can = !maxed && cost.lte(r.photons);
+      const key = `${L}|${n}|${can}|${maxed}|${maxed ? 0 : Math.round(cost.l * 100)}`;
       const descKey = this.upDesc(u.id, L, n, true);
       if (!force && el.last.key === key && el.last.desc === descKey) continue;
       el.last.key = key; el.last.desc = descKey;
@@ -176,17 +209,17 @@ export class UI {
     switch (id) {
       case 'tap': {
         const cur = g.tapBase();
-        const ratio = upValue('tap', L + n) / upValue('tap', L);
-        const nx = cur * ratio;
-        if (keyOnly) return `${fmt(cur)}${fmt(nx)}`;
+        const nx = cur.mulLog(upValueLog('tap', L + n, S.stepTap) - upValueLog('tap', L, S.stepTap));
+        if (keyOnly) return `${fmt(cur)}${fmt(nx)}${S.noTap}`;
+        if (S.noTap) return '<b>試練によりタップ無効</b>';
         return `タップ <b>${fmt(cur)}</b> → <em>${fmt(nx)}</em>`;
       }
       case 'auto': {
         const cur = g.autoDps();
-        const base = upValue('auto', L);
-        const nx = base > 0 ? cur * upValue('auto', L + n) / base : upValue('auto', L + n) * (1 + S.autoAdd) * S.autoMul * g.globalMul();
+        const nx = L > 0 ? cur.mulLog(upValueLog('auto', L + n, S.stepAuto) - upValueLog('auto', L, S.stepAuto))
+          : N.fromLog(upValueLog('auto', L + n, S.stepAuto) + S.autoLgMul + g.globalLog());
         if (keyOnly) return `${fmt(cur)}${fmt(nx)}${S.autoZero}`;
-        if (S.autoZero) return '<b>虚無の衝動により停止中</b>';
+        if (S.autoZero) return '<b>停止中 (星紋・試練・ルールの効果)</b>';
         return L === 0 ? `起動すると毎秒 <em>${fmt(nx)}</em> の自動攻撃` : `毎秒 <b>${fmt(cur)}</b> → <em>${fmt(nx)}</em>`;
       }
       case 'crit': {
@@ -198,9 +231,9 @@ export class UI {
         return `コンボ上限 <b>${S.comboCap}</b> → <em>${S.comboCap + 2 * n}</em>`;
       }
       case 'gain': {
-        const mul = g.goldMulTotal();
-        if (keyOnly) return `${mul}`;
-        return `光子獲得 <b>×${fmt(mul)}</b> → <em>+${15 * n}%</em>`;
+        const mul = g.goldLog();
+        if (keyOnly) return `${mul.toFixed(3)}`;
+        return `光子獲得 <b>×${fmtMulLog(mul)}</b> → <em>+${15 * n}%</em>`;
       }
     }
     return '';
@@ -228,26 +261,43 @@ export class UI {
         <span><span class="syn-n">${t.name} ${n}${next ? `<small style="color:var(--dim)">/${next.n}</small>` : ''}</span>
         <span class="syn-dots">${tiers.map((s, i) => `<i class="${i < tier ? 'on' : ''}"></i>`).join('')}</span></span></button>`;
     }
-    html += `</div><div class="sec-title">所持している星紋<small>${Object.keys(r.cards).length}種</small></div><div class="owned-list">`;
+    html += '</div>';
+    // セット効果
+    const sets = SETS.map((st) => ({ st, have: st.cards.filter((id) => r.cards[id]).length })).filter((x) => x.have > 0);
+    if (sets.length) {
+      html += `<div class="sec-title">セット効果<small>${g.S.setNeed}枚で発動</small></div><div class="set-list">`;
+      for (const { st, have } of sets.sort((a, b) => b.have - a.have)) {
+        const on = r.sets && r.sets.includes(st.id);
+        html += `<div class="set-chip ${on ? 'on' : ''}"><b>${st.name}</b><span>${have}/${st.cards.length}</span><small>${st.desc}</small>
+          <em>${st.cards.map((id) => `<i class="${r.cards[id] ? 'h' : ''}">${CARD_MAP[id] ? CARD_MAP[id].name : id}</i>`).join('')}</em></div>`;
+      }
+      html += '</div>';
+    }
     const owned = Object.entries(r.cards).map(([id, lv]) => [CARD_MAP[id], lv]).filter(([c]) => c)
-      .sort((a, b) => 'LERC'.indexOf(a[0].r) - 'LERC'.indexOf(b[0].r));
+      .sort((a, b) => RARITY[b[0].r].rank - RARITY[a[0].r].rank);
+    const nOwn = g.distinctCards();
+    html += `<div class="sec-title">所持している星紋<small class="${nOwn >= g.S.slots ? 'full' : ''}">星紋枠 ${nOwn} / ${g.S.slots}${nOwn >= g.S.slots ? '(満杯: 新しい星紋は出現しない)' : ''}</small></div><div class="owned-list">`;
     if (!owned.length) html += `<div class="empty-note">まだ星紋を持っていません。<br>強敵(深度x5)・ボス(深度x0)を倒すと獲得できます。</div>`;
     for (const [c, lv] of owned) {
-      html += `<div class="mini-card" style="--tc:${TAGS[c.tag].color};--rc:${RARITY[c.r].color}">
-        <span class="mc-ico">${icon(TAGS[c.tag].icon)}</span>
-        <div><div class="mc-name">${c.name}<small>Lv${lv}${c.max > 1 ? '/' + c.max : ''}</small></div><div class="mc-desc">${c.desc(lv)}</div></div></div>`;
+      const e = (r.evo && r.evo[c.id]) || 0;
+      const t = TAGS[c.tag];
+      html += `<div class="mini-card r-${c.r}" style="--tc:${t.color};--rc:${RARITY[c.r].color}">
+        <span class="mc-ico">${icon(t.icon)}</span>
+        <div><div class="mc-name">${e ? `<span class="evo e${e}">${EVO_NAMES[e]}</span>` : ''}${c.name}<small>${RARITY[c.r].name} Lv${lv}${c.max > 1 ? '/' + c.max : ''}</small></div>
+        <div class="mc-desc">${c.desc(lv)}${e ? `<br><span class="evo-d">${EVO_NAMES[e]}特典×${e}: ${EVO_PERK[c.tag].d(RARITY[c.r].f * g.S.evoBoost)}</span>` : ''}</div></div></div>`;
     }
     html += '</div>';
     page.innerHTML = html;
     page.querySelectorAll('.syn').forEach((b) => b.addEventListener('click', () => this.showSynergy(b.dataset.tag)));
-    $('cards-count').textContent = Object.keys(r.cards).length;
+    $('cards-count').textContent = nOwn;
   }
 
   showSynergy(tag) {
     const t = TAGS[tag], n = this.g.tagCounts[tag] || 0;
     const body = SYNERGY[tag].map((s) => `<div class="mini-card" style="--tc:${t.color};--rc:${n >= s.n ? t.color : 'rgba(255,255,255,.1)'};opacity:${n >= s.n ? 1 : 0.55}">
       <span class="mc-ico">${n >= s.n ? icon('check') : icon('lock')}</span><div><div class="mc-name">${t.name} ×${s.n}</div><div class="mc-desc">${s.desc}</div></div></div>`).join('');
-    const list = CARDS.filter((c) => c.tag === tag).map((c) => `<span style="display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border-radius:8px;font-size:11px;background:rgba(255,255,255,.06);border-left:3px solid ${RARITY[c.r].color}">${c.name}</span>`).join('');
+    const cx = this.g.meta.codex;
+    const list = CARDS.filter((c) => c.tags.includes(tag) && (cx[c.id] || (!c.hidden && !c.mat && this.g.rarityUnlocked(c.r)))).map((c) => `<span style="display:inline-block;margin:2px 4px 2px 0;padding:3px 8px;border-radius:8px;font-size:11px;background:rgba(255,255,255,.06);border-left:3px solid ${RARITY[c.r].color}">${c.name}</span>`).join('');
     this.modal({ cls: 'center', title: `${t.name}のシナジー`, sub: `現在 ${t.name} の星紋Lv合計: ${n}`, body: `<div class="owned-list">${body}</div><div class="sec-title" style="margin-top:12px">${t.name}の星紋</div><div>${list}</div>`, foot: [{ text: '閉じる', cls: '', close: true }] });
   }
 
@@ -256,26 +306,30 @@ export class UI {
     const g = this.g, r = g.run, S = g.S;
     if (!r) return;
     const rows = [
-      ['タップダメージ', fmt(g.tapBase())],
+      ['タップダメージ', S.noTap ? '無効' : fmt(g.tapBase())],
       ['衛星DPS', S.autoZero ? '停止中' : fmt(g.autoDps()) + '/秒'],
-      ['全ダメージ倍率', '×' + fmt(g.globalMul())],
+      ['全ダメージ倍率', '×' + fmtMulLog(g.globalLog())],
       ['会心率', (g.critChanceNow() * 100).toFixed(0) + '%'],
       ['会心倍率', '×' + (S.critDmg * S.critDmgMul).toFixed(2)],
       ['コンボ', `${r.combo} (×${g.comboMul().toFixed(2)})`],
       ['コンボ上限 / 猶予', `${S.comboInfinite ? '∞' : S.comboCap} / ${S.comboWindow.toFixed(1)}秒`],
       ['ラッシュ', `×${S.rushMul.toFixed(1)} ・ ${S.rushDur.toFixed(1)}秒`],
-      ['光子獲得倍率', '×' + fmt(g.goldMulTotal())],
-      ['ボス制限時間', S.bossTime.toFixed(0) + '秒'],
+      ['光子獲得倍率', '×' + fmtMulLog(g.goldLog())],
+      ['ボス制限時間', r.bossMax === Infinity || g.permFor(r).rules.noTimer ? '無制限' : S.bossTime.toFixed(0) + '秒'],
       ['ライフ', `${r.lives} / ${S.lives}`],
       ['リロール', `${r.rerolls}回`],
+      ['星紋の選択肢 / 星紋枠', `${S.choices}枚 / ${g.distinctCards()}・${S.slots}`],
+      ['会心段階の上限', TIER_NAMES[Math.min(S.tierCap, TIER_NAMES.length - 1)]],
     ];
-    if (S.burnMax > 0) rows.push(['燃焼', `${Math.floor(r.burn)}/${S.burnMax} ・ ${fmt(g.burnDps())}/秒`]);
+    if (S.burnMax > 0) rows.push(['燃焼', `${Math.floor(r.burn)}/${S.burnMax} ・ ${fmt(N.fromLog(g.burnLog()))}/秒`]);
     if (S.thunderChance > 0) rows.push(['落雷', `${(S.thunderChance * 100).toFixed(0)}% ・ ×${S.thunderMul.toFixed(1)} ・ 連鎖${S.thunderChains}`]);
-    if (S.frostMax > 0) rows.push(['凍気', `${Math.floor(r.frost)}/${S.frostMax} ・ 被ダメ×${g.enemyAmp().toFixed(2)}`]);
+    if (S.frostMax > 0) rows.push(['凍気', `${Math.floor(r.frost)}/${S.frostMax} ・ 被ダメ×${fmtMulLog(g.enemyAmpLog())}`]);
     if (S.doubleHit) rows.push(['連撃確率', (S.doubleHit * 100).toFixed(0) + '%']);
     if (S.goldenChance) rows.push(['黄金の虚晶', (S.goldenChance * 100).toFixed(0) + '%']);
     rows.push(['核', CORE_MAP[r.core].name]);
     if (r.route) rows.push(['航路', ROUTE_MAP[r.route].name]);
+    if (r.chal) { const c = CHAL_MAP[r.chal]; rows.push(['試練', `${c.name} (目標 深度${chalGoal(c, g.meta.chal[r.chal] || 0)})`]); }
+    for (let k = 1; k <= 5; k++) if (g.layerUnlocked(k)) rows.push([`${LAYERS[k].name}で得られる${LAYERS[k].ps}P`, g.canPrestige(k) ? '+' + fmt(g.pending(k)) : `深度${LAYERS[k].T}で解放`]);
     rows.push(['撃破数', r.stats.kills.toLocaleString()], ['最大ダメージ', fmt(r.stats.maxHit)], ['最大コンボ', r.stats.maxCombo], ['経過時間', fmtTime(r.stats.time)]);
     $('tab-stats').innerHTML = `<div class="stat-table">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
   }
@@ -285,7 +339,7 @@ export class UI {
     const g = this.g, r = g.run;
     if (!r || !r.enemy) return;
     const e = r.enemy;
-    const ratio = Math.max(0, e.hp / e.maxHp);
+    const ratio = e.hp.zero ? 0 : Math.max(0, Math.min(1, 10 ** (e.hp.l - e.maxHp.l)));
     if (Math.abs(ratio - this.hpShown) > 0.0005 || this.cache.enemy !== e) {
       this.hpShown = ratio;
       $('hp-fill').style.transform = `scaleX(${ratio})`;
@@ -309,10 +363,10 @@ export class UI {
     if (e.type === 'boss') {
       const bt = $('boss-timer');
       if (bt.hidden) bt.hidden = false;
-      const k = Math.max(0, r.bossT / (r.bossMax || 30));
+      const k = r.bossT === Infinity ? 1 : Math.max(0, r.bossT / (r.bossMax || 30));
       $('bt-fill').style.transform = `scaleX(${k})`;
-      const s = Math.max(0, r.bossT).toFixed(1);
-      if (this.cache.bt !== s) { $('bt-text').textContent = r.warnT > 0 ? 'WARNING' : s + '秒'; this.cache.bt = s; }
+      const s = r.bossT === Infinity ? '∞' : Math.max(0, r.bossT).toFixed(1);
+      if (this.cache.bt !== s + r.warnT) { $('bt-text').textContent = r.warnT > 0 ? 'WARNING' : r.bossT === Infinity ? '制限時間なし' : s + '秒'; this.cache.bt = s + r.warnT; }
       bt.classList.toggle('danger', r.bossT < 8);
     } else if (!$('boss-timer').hidden) $('boss-timer').hidden = true;
     // ラッシュゲージ
@@ -339,9 +393,10 @@ export class UI {
     const ad = g.S.autoZero ? '停止' : fmt(g.autoDps());
     if (ad !== this.cache.ad) { $('auto-dps').textContent = ad; this.cache.ad = ad; }
     if (e) {
-      const ht = `${fmt(Math.max(0, e.hp))} / ${fmt(e.maxHp)}`;
+      const ht = `${fmt(e.hp)} / ${fmt(e.maxHp)}`;
       if (ht !== this.cache.ht) { $('hp-text').textContent = ht; this.cache.ht = ht; }
     }
+    this.updateLayerChip();
     // 状態異常
     const S = g.S;
     let status = '';
@@ -354,10 +409,11 @@ export class UI {
     if (r.rushT > 0) buffs += `<div class="buff rush">${icon('rush')}RUSH ×${S.rushMul.toFixed(0)} ${r.rushT.toFixed(1)}s</div>`;
     if (r.blessT > 0) buffs += `<div class="buff bless">${icon('star')}祝福 ×5 ${r.blessT.toFixed(0)}s</div>`;
     if (r.route) buffs += `<div class="buff route">${icon(ROUTE_MAP[r.route].icon)}${ROUTE_MAP[r.route].name}</div>`;
+    if (r.chal) { const c = CHAL_MAP[r.chal]; buffs += `<div class="buff chal">${icon(c.icon)}${c.name} 目標${chalGoal(c, g.meta.chal[r.chal] || 0)}</div>`; }
     if (buffs !== this.cache.buffs) { $('buffs').innerHTML = buffs; this.cache.buffs = buffs; }
     $('btn-boss').hidden = !r.farming;
     this.updateUpgrades();
-    if (!g.meta.hints.buy && r.photons >= g.upCost('tap') && !r.queue.length) {
+    if (!g.meta.hints.buy && r.photons.gte(g.upCost('tap')) && !r.queue.length) {
       this.hint('buy', '光子が貯まった！ 強化して強くなろう (長押しで連続購入)', this.upEls.tap.btn, 'down', 5000);
     }
     if (this.tab === 'stats') {
@@ -565,7 +621,7 @@ export class UI {
     let selected = null;
     let lockUntil = performance.now() + 550;
     const wrap = h('<div class="cards"></div>');
-    const skipGold = g.killReward('normal') * g.stageNeed() * 4;
+    const skipGold = g.killReward('normal').mul(g.stageNeed() * 4);
     const rrText = () => `リロール<br><small style="font-weight:600;font-size:10px">残り${r.rerolls}回</small>`;
     const m = this.modal({
       head, body: wrap, closable: false,
@@ -586,32 +642,49 @@ export class UI {
     m.buttons[0].classList.toggle('disabled', r.rerolls <= 0);
     const confirm = () => {
       if (!selected || performance.now() < lockUntil) return;
-      const c = CARD_MAP[selected];
+      const { card: c } = g.parseChoice(selected);
       this.queueOpen = null;
       m.close();
-      this.app.sound.cardPick(c.r);
+      this.app.sound.cardPick(RARITY[c.r].rank >= 3 ? 'L' : c.r);
       g.pickCard(selected);
     };
     const fill = () => {
       wrap.innerHTML = '';
       let best = 'C';
+      const synNeed = g.permFor(r).synNeed || 0;
       for (const id of q.choices) {
-        const c = CARD_MAP[id];
-        if ('CREL'.indexOf(c.r) > 'CREL'.indexOf(best)) best = c.r;
-        const lv = r.cards[id] || 0;
+        const { id: cid, evo, card: c } = g.parseChoice(id);
+        if (!c) continue;
+        if (RARITY[c.r].rank > RARITY[best].rank) best = c.r;
+        const lv = r.cards[cid] || 0;
+        const e = (r.evo && r.evo[cid]) || 0;
         const t = TAGS[c.tag];
         const n = g.tagCounts[c.tag] || 0;
+        const add = evo ? 2 : c.mat ? 3 : 1;
         const tiers = SYNERGY[c.tag];
-        const nextT = tiers.find((s) => n < s.n);
-        const reach = nextT && n + 1 >= nextT.n;
-        const card = h(`<div class="scard ${c.r} ${c.curse ? 'curse' : ''}" style="--tc:${t.color}" data-id="${id}">
+        const need = (s) => Math.max(1, s.n - synNeed);
+        const nextT = tiers.find((s) => n < need(s));
+        const reach = nextT && n + add >= need(nextT);
+        const known = g.meta.codex[cid] && g.meta.codex[cid].n > 0;
+        let name = c.name, desc, lvTag;
+        if (evo) {
+          name = EVO_NAMES[e + 1] + c.name;
+          desc = `<b class="evo-d">${e === 0 ? '進化' : '覚醒'}</b>: 属性数+2、${EVO_PERK[c.tag].d(RARITY[c.r].f * g.S.evoBoost)}`;
+          lvTag = `<span class="sc-lv evo">${e === 0 ? '進化' : '覚醒'}</span>`;
+        } else {
+          desc = c.desc(lv + 1);
+          if (c.mat) desc += `<br><small class="mat">素材「${c.mat.map((x) => CARD_MAP[x].name).join('」「')}」を消費して融合</small>`;
+          lvTag = `<span class="sc-lv ${lv ? '' : 'new'}">${lv ? `Lv${lv}→${lv + 1}` : 'NEW'}</span>`;
+        }
+        const badges = (c.hidden ? '<span class="sc-badge hid">隠し</span>' : '') + (c.mat ? '<span class="sc-badge fus">融合</span>' : '') + (!known ? '<span class="sc-badge first">初発見</span>' : '');
+        const card = h(`<div class="scard ${c.r} ${c.curse ? 'curse' : ''} ${evo ? 'evo' : ''}" style="--tc:${t.color}" data-id="${id}">
           <div class="scard-in">
             <div class="sc-ico">${icon(t.icon)}</div>
             <div>
-              <div class="sc-top"><span class="sc-name">${c.name}</span><span class="sc-rar">${RARITY[c.r].en}</span><span class="sc-tag">${t.name}</span>
-                <span class="sc-lv ${lv ? '' : 'new'}">${lv ? `Lv${lv}→${lv + 1}` : 'NEW'}</span></div>
-              <div class="sc-desc">${c.desc(lv + 1)}</div>
-              <div class="sc-syn">${icon(t.icon)}<span>${t.name} <b>${n}→${n + 1}</b></span>${reach ? `<span class="up">シナジー発動: ${nextT.desc}</span>` : nextT ? `<span>次の段階まで あと${nextT.n - n}</span>` : '<span>最大段階</span>'}</div>
+              <div class="sc-top"><span class="sc-name">${name}</span><span class="sc-rar">${RARITY[c.r].name}</span><span class="sc-tag">${c.tags.map((x) => TAGS[x].name).join('・')}</span>
+                ${lvTag}${badges}</div>
+              <div class="sc-desc">${desc}</div>
+              <div class="sc-syn">${icon(t.icon)}<span>${t.name} <b>${n}→${n + add}</b></span>${reach ? `<span class="up">シナジー発動: ${nextT.desc}</span>` : nextT ? `<span>次の段階まで あと${need(nextT) - n}</span>` : '<span>最大段階</span>'}</div>
             </div>
           </div></div>`);
         card.addEventListener('click', () => {
@@ -624,7 +697,8 @@ export class UI {
         });
         wrap.appendChild(card);
       }
-      this.app.sound.cardAppear(best);
+      this.app.sound.cardAppear(RARITY[best].rank >= 4 ? 'L' : RARITY[best].rank >= 3 ? 'E' : best);
+      if (RARITY[best].rank >= 5) wrap.classList.add('has-myth');
     };
     fill();
     this.queueOpen = { q, api: m };
@@ -674,6 +748,7 @@ export class UI {
       <div class="run-info"><div><small>深度</small><b>${r.maxDepth}</b></div><div><small>撃破数</small><b>${r.stats.kills}</b></div><div><small>経過</small><b>${fmtTime(r.stats.time)}</b></div></div>
       <div class="menu-list">
         <button class="btn primary" data-a="resume">${icon('play')}<span>再開する</span></button>
+        ${g.meta.best >= 60 || g.layerUnlocked(1) ? `<button class="btn" data-a="hub">${icon('rebirth')}<span>輪廻 (階層リセット・スキル)</span></button>` : ''}
         <button class="btn" data-a="settings">${icon('settings')}<span>設定</span></button>
         <button class="btn" data-a="help">${icon('info')}<span>遊び方</span></button>
         <button class="btn" data-a="title">${icon('home')}<span>タイトルへ (ランは保存されます)</span></button>
@@ -686,6 +761,7 @@ export class UI {
       if (a === 'resume') m.close();
       else if (a === 'settings') this.showSettings();
       else if (a === 'help') this.showHelp();
+      else if (a === 'hub') this.showHub();
       else if (a === 'title') { m.close(); this.app.toTitle(); }
       else if (a === 'retire') {
         if (await this.confirm(`ランを終了して帰還しますか？<br>星核 <b>+${fmt(reward)}</b> を獲得します。`, '帰還する')) { m.close(); this.app.retire(); }
@@ -706,7 +782,11 @@ export class UI {
       ${sec('shoot', '#fff0a8', '流れ星', 'ときどき画面を横切る流れ星をタップすると、<b>光子の雨・ラッシュ・星の祝福・星紋</b>のどれかが手に入る。')}
       ${sec('wind', '#7dffb2', '航路', 'ボスを倒すと次のゾーンへ進む<b>航路</b>を選ぶ。敵が強くなる代わりに報酬が増えるなど、リスクとリターンを見極めよう。')}
       ${sec('constellation', '#b47bff', '帰還と永続強化', 'ランが終わる(帰還・ライフ切れ)と、到達深度に応じて<b>星核</b>を獲得。タイトルの<b>星図</b>で永続強化すれば、次のランはもっと深くへ。深く潜るほど新しい<b>核</b>(初期能力の異なる機体)が解放される。')}
-      ${sec('clock', '#9be9ff', '放置でも成長', 'ゲームを閉じている間も衛星が光子を稼ぐ(最大4時間)。セーブは自動。設定からデータの書き出し・読み込みもできる。')}
+      ${sec('clock', '#9be9ff', '放置でも成長', 'ゲームを閉じている間も衛星が光子を稼ぐ(最大4時間・スキルで延長)。セーブは自動。設定からデータの書き出し・読み込みもできる。')}
+      ${sec('rebirth', LAYERS[1].color, '輪廻 ― 5つの階層リセット', `深く潜ると、タイトルの<b>輪廻</b>から階層リセットができるようになる。<b>転生(深度${LAYERS[1].T})→覚醒(${LAYERS[2].T})→超越(${LAYERS[3].T})→次元昇華(${LAYERS[4].T})→創世(${LAYERS[5].T})</b>。リセットすると進行を手放す代わりに、その階層のポイントを獲得。ポイントは到達深度が深いほど指数的に増え、その場で獲得量を確認できる。上位の階層は下位の階層もまとめてリセットするが、そのぶん強力な補正と自動化が手に入る。`)}
+      ${sec('constellation', LAYERS[2].color, 'スキルボード', '各階層にはポイントで習得する専用のスキルボードがある。線でつながった前提スキルを習得すると次が解放される。<b>自動化</b>(紫の縁)、<b>相乗</b>(複数の条件)、<b>頂点</b>(王冠)、<b>ルール変更</b>(オン/オフ切替)、条件を満たすと姿を現す<b>隠しスキル</b>もある。')}
+      ${sec('book', '#ffcc4d', '星紋図鑑', '一度でも手にした星紋は図鑑に記録され、リセットされない。収集率に応じた永続ボーナスがあり、同じ星紋を何度も獲得すると<b>熟練の星</b>(★)が増えて全ダメージが上がる。最大Lvの星紋は<b>進化(真・)→覚醒(極・)</b>でき、素材を揃えると<b>融合星紋</b>、特定の組み合わせで<b>セット効果</b>、特別な条件で<b>隠し星紋</b>が現れる。')}
+      ${sec('flag', LAYERS[3].color, '試練・次元炉・創世の律', '上位の階層では、制約付きのランに挑む<b>試練</b>、放置でエネルギーを生む<b>次元炉</b>、上限なく強化できる<b>創世の律</b>が順に解放され、遊び方そのものが変わっていく。')}
     </div>`;
     this.modal({ cls: 'full', title: '遊び方', body, closeBtn: true });
   }
@@ -715,10 +795,16 @@ export class UI {
   showRunEnd(s) {
     const core = CORE_MAP[s.core];
     const dead = s.reason === 'dead';
-    const unlocked = CORES.filter((c) => c.req > 0 && c.req <= s.best && !(this.g.meta.seenCores || {})[c.id]);
+    const g = this.g;
+    const unlocked = CORES.filter((c) => c.req > 0 && c.req <= s.best && !(g.meta.seenCores || {})[c.id]);
+    const ready = [];
+    for (let k = 5; k >= 1; k--) if (g.canPrestige(k)) ready.push(k);
+    const chal = s.chal ? CHAL_MAP[s.chal] : null;
+    const chalDone = s.reason === 'chal';
     const body = h(`<div>
       <div class="result-hero">
-        <div class="r-title ${dead ? 'dead' : ''}">${dead ? '光が尽きた…' : '帰還'}</div>
+        <div class="r-title ${dead ? 'dead' : ''}">${chalDone ? '試練達成！' : dead ? '光が尽きた…' : '帰還'}</div>
+        ${chal ? `<div class="r-chal">${chal.name} ${chalDone ? `段階${g.meta.chal[s.chal]} 達成 ・ ${chal.rew(g.meta.chal[s.chal])}` : '失敗'}</div>` : ''}
         <div class="r-depth"><small>到達深度</small>${s.depth}</div>
         ${s.newBest ? '<div class="new-record">NEW RECORD</div>' : ''}
       </div>
@@ -728,10 +814,12 @@ export class UI {
         <div class="rg-item"><small>プレイ時間</small><b>${fmtTime(s.time)}</b></div>
         <div class="rg-item"><small>最大ダメージ</small><b>${fmt(s.maxHit)}</b></div>
         <div class="rg-item"><small>最大コンボ</small><b>${s.maxCombo}</b></div>
-        <div class="rg-item"><small>最高会心</small><b>${s.maxTier ? TIER_NAMES[Math.min(s.maxTier, 6)] : '—'}</b></div>
+        <div class="rg-item"><small>最高会心</small><b>${s.maxTier ? TIER_NAMES[Math.min(s.maxTier, TIER_NAMES.length - 1)] : '—'}</b></div>
         <div class="rg-item"><small>星紋</small><b>${Object.keys(s.cards).length}種</b></div>
       </div>
+      ${s.metaBought ? `<div class="unlock-note auto">自動星図: 星図を${s.metaBought}回強化しました</div>` : ''}
       ${unlocked.length ? `<div class="unlock-note">新たな核が解放されました: ${unlocked.map((c) => c.name).join('、')}</div>` : ''}
+      ${ready.length ? `<button class="layer-ready" data-k="${ready[0]}" style="--lc:${LAYERS[ready[0]].color};--lc2:${LAYERS[ready[0]].color2}">${icon(LAYERS[ready[0]].icon)}<span><b>${LAYERS[ready[0]].name}</b>できます<small>+${fmt(g.pending(ready[0]))} ${LAYERS[ready[0]].pt}</small></span>${icon('back', 'flip')}</button>` : ''}
       <p style="text-align:center;font-size:12px;color:var(--sub);margin:12px 0 0">${core.name} ・ 最高深度 ${s.best}</p>
     </div>`);
     const m = this.modal({
@@ -742,13 +830,15 @@ export class UI {
         { text: '再出撃', icon: 'play', cls: 'primary', fn: () => this.app.newRun(), close: true },
       ],
     });
-    // 星核カウントアップ
+    const lr = body.querySelector('.layer-ready');
+    if (lr) lr.addEventListener('click', () => { this.app.sound.ui(); m.close(); this.app.toTitle(); setTimeout(() => this.showHub(), 250); });
+    // 星核カウントアップ (桁が大きいときは指数部を補間)
     const num = body.querySelector('.rb-num');
     const t0 = performance.now(), dur = 1400;
     const step = () => {
       const k = Math.min(1, (performance.now() - t0) / dur);
       const e = 1 - (1 - k) ** 3;
-      num.textContent = fmt(Math.floor(s.cores * e));
+      num.textContent = k >= 1 ? fmt(s.cores) : s.cores.l < 6 ? fmt(Math.floor(s.cores.toNumber() * e)) : fmt(N.fromLog(s.cores.l * e).floor());
       if (k < 1 && !m.closed) requestAnimationFrame(step);
       else this.app.sound.coins(6);
     };
@@ -756,11 +846,17 @@ export class UI {
     return m;
   }
 
-  showOffline(amount, sec) {
+  showOffline(res, away) {
+    const rows = [];
+    if (!res.gold.zero) rows.push(`<div class="meta-bank" style="color:#9ff5ff">${icon('photon')}+${fmt(res.gold)}<small>光子</small></div>`);
+    if (!res.cores.zero) rows.push(`<div class="meta-bank" style="color:#d7b8ff">${icon('core')}+${fmt(res.cores)}<small>星核</small></div>`);
+    if (!res.energy.zero) rows.push(`<div class="meta-bank" style="color:${LAYERS[4].color}">${icon('furnace')}+${fmt(res.energy)}<small>次元エネルギー</small></div>`);
+    if (!rows.length) return;
+    const capped = away > res.sec + 1;
     this.modal({
       cls: 'center', title: 'おかえりなさい',
-      body: `<div style="text-align:center;padding:6px 0 4px"><p style="color:var(--sub);font-size:13px;margin:0 0 10px">留守の間 (${fmtTime(sec)}) も衛星が戦い続けました</p>
-        <div class="meta-bank" style="color:#9ff5ff">${icon('photon')}+${fmt(amount)}</div><p style="font-size:12px;color:var(--dim);margin:8px 0 0">光子を獲得しました</p></div>`,
+      body: `<div style="text-align:center;padding:6px 0 4px"><p style="color:var(--sub);font-size:13px;margin:0 0 10px">留守の間 (${fmtTime(res.sec)}${capped ? '・上限' : ''}) も戦い続けました</p>
+        ${rows.join('')}${capped ? `<p style="font-size:11px;color:var(--dim);margin:8px 0 0">放置報酬の上限は${fmtTime(res.sec)}です(スキルで延長できます)</p>` : ''}</div>`,
       foot: [{ text: '受け取る', cls: 'primary', close: true, fn: () => this.app.sound.coins(5) }],
     });
   }
@@ -781,7 +877,7 @@ export class UI {
         const unlocked = g.metaUnlocked(x.id);
         const maxed = lv >= x.max;
         const cost = g.metaCost(x.id);
-        const can = unlocked && !maxed && g.meta.cores >= cost;
+        const can = unlocked && !maxed && g.meta.cores.gte(cost);
         const row = h(`<div class="meta-row ${unlocked ? '' : 'locked'}">
           <span class="m-ico">${icon(unlocked ? x.icon : 'lock')}</span>
           <div><div class="m-name">${x.name}<small>Lv${lv}${x.max < 1000 ? '/' + x.max : ''}</small></div>
@@ -789,7 +885,7 @@ export class UI {
           <button class="m-buy ${maxed ? 'maxed' : can ? '' : 'off'}">${maxed ? 'MAX' : unlocked ? `<small>習得</small><span>${icon('core')} ${fmt(cost)}</span>` : icon('lock')}</button>
         </div>`);
         row.querySelector('.m-buy').addEventListener('click', () => {
-          if (g.buyMeta(x.id)) { this.app.sound.buy(true); this.app.save(); const y = body.parentElement.scrollTop; render(); body.parentElement.scrollTop = y; }
+          if (g.buyMeta(x.id)) { this.app.sound.buy(true); g.refreshPerm(); this.app.save(); const y = body.parentElement.scrollTop; render(); body.parentElement.scrollTop = y; }
           else this.app.sound.denied();
         });
         body.appendChild(row);
@@ -836,6 +932,11 @@ export class UI {
         ['総撃破数', m.life.kills.toLocaleString()], ['総タップ数', m.life.taps.toLocaleString()], ['ボス撃破', m.life.bossKills],
         ['最大ダメージ', fmt(m.life.maxHit)], ['最大コンボ', m.life.maxCombo], ['ラン回数', m.life.runs],
         ['流れ星', m.life.stars], ['獲得星核累計', fmt(m.life.coresEarned)], ['総プレイ時間', fmtTime(m.life.playTime)],
+        ['最高会心', m.life.maxTier ? TIER_NAMES[Math.min(m.life.maxTier, TIER_NAMES.length - 1)] : '—'],
+        ['星紋の進化 / 覚醒 / 融合', `${m.life.evo} / ${m.life.awaken} / ${m.life.fusion}`],
+        ['自動周回', m.life.autoRuns || 0],
+        ...[1, 2, 3, 4, 5].filter((k) => m.life.pc[k] > 0).map((k) => [`${LAYERS[k].name}回数 (累計)`, m.life.pc[k].toLocaleString()]),
+        ...(m.universe > 0 ? [['宇宙', `第${m.universe + 1}宇宙`]] : []),
       ].map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
     this.modal({ cls: 'full', title: '実績', body, closeBtn: true });
   }
@@ -858,7 +959,7 @@ export class UI {
         <div class="set-row"><label>セーブデータの読み込み</label><button class="btn ghost" data-a="import">読み込み</button></div>
         <div class="set-row"><label>データを初期化<small>全ての進行状況が消えます</small></label><button class="btn ghost" data-a="wipe" style="color:#ff8aa0;border-color:rgba(255,84,112,.4)">初期化</button></div>
       </div>
-      <p class="credits">LUMINA BREAK v1.0<br>セーブは自動でこの端末に保存されます。<br>ホーム画面に追加するとアプリのように遊べます。</p>`;
+      <p class="credits">LUMINA BREAK v2.0<br>セーブは自動でこの端末に保存されます。<br>ホーム画面に追加するとアプリのように遊べます。</p>`;
     body.querySelectorAll('.toggle').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.k; s[k] = !s[k]; b.classList.toggle('on', s[k]); app.applySettings(); app.sound.ui();
     }));
@@ -900,3 +1001,6 @@ export class UI {
     ] });
   }
 }
+
+// 輪廻・スキルボード・図鑑などの画面 (ui-layers.js)
+Object.assign(UI.prototype, LayerUI);

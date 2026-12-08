@@ -220,6 +220,36 @@ export class Sound {
     if (!this.ok(2)) return;
     [79, 84, 88, 91].forEach((m, i) => this.tone({ type: 'sine', f: mtof(m), dur: 0.4, vol: 0.06, delay: i * 0.07 }));
   }
+  /** 階層リセット: 深い上昇音 + 和音 (階層が上がるほど重厚に) */
+  prestige(k = 1) {
+    if (!this.ok(3)) return;
+    const root = [0, 60, 57, 55, 52, 48][k] || 60;
+    this.tone({ type: 'sine', f: 55, f1: 30, dur: 2.2, vol: 0.3 });
+    this.tone({ type: 'sawtooth', f: 80, f1: 1200 + k * 200, dur: 1.4, slide: 1.2, vol: 0.06, lp: 3000 });
+    this.noise({ f: 200, f1: 9000, q: 0.8, dur: 1.6, vol: 0.1 });
+    [0, 7, 12, 16, 19, 24].forEach((s, i) => this.tone({ type: 'triangle', f: mtof(root + s), dur: 1.8, vol: 0.05, delay: 0.5 + i * 0.09 }));
+    [24, 28, 31, 36].forEach((s, i) => this.tone({ type: 'sine', f: mtof(root + s), dur: 1.2, vol: 0.04, delay: 1.1 + i * 0.12 }));
+  }
+  /** 新しい階層・機能の解放 */
+  unlockFx() {
+    if (!this.ok(2)) return;
+    [72, 79, 84, 88, 91, 96].forEach((m, i) => this.tone({ type: 'sine', f: mtof(m), dur: 0.6, vol: 0.06, delay: i * 0.08 }));
+    this.noise({ f: 3000, f1: 12000, q: 1, dur: 0.8, vol: 0.05, delay: 0.3 });
+  }
+  /** 高レア星紋の獲得 (rank: 4=伝説 … 8=創世) */
+  rareGet(rank = 5) {
+    if (!this.ok(3)) return;
+    this.tone({ type: 'sine', f: 70, f1: 35, dur: 1.2, vol: 0.28 });
+    const base = 67 + Math.min(4, rank - 4) * 2;
+    [0, 4, 7, 12, 16, 19, 24].slice(0, 3 + Math.min(4, rank - 3)).forEach((s, i) => this.tone({ type: 'triangle', f: mtof(base + s), dur: 0.9, vol: 0.06, delay: 0.15 + i * 0.07 }));
+    this.noise({ f: 6000, f1: 14000, q: 1, dur: 1, vol: 0.06, delay: 0.1 });
+  }
+  /** スキル習得 */
+  skill(big = false) {
+    if (!this.ok(1)) return;
+    [76, 83].forEach((m, i) => this.tone({ type: 'sine', f: mtof(m + (big ? 5 : 0)), dur: 0.22, vol: 0.06, delay: i * 0.06 }));
+    if (big) this.tone({ type: 'sine', f: 90, f1: 45, dur: 0.6, vol: 0.2 });
+  }
   coins(n = 1) {
     if (!this.ok(1)) return;
     for (let i = 0; i < Math.min(6, n); i++) this.tone({ type: 'sine', f: mtof(88 + (i % 3) * 3), dur: 0.08, vol: 0.05, delay: i * 0.05 });

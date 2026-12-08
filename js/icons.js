@@ -42,6 +42,18 @@ const P = {
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
   sound: '<path d="M4 9.5h4l5-4v13l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  // 階層・メタ進行
+  rebirth: '<path d="M12 21c-3.9 0-7-2.7-7-6.4 0-2.7 1.6-4.3 2.9-5.8.2 1.6 1 2.6 2.1 2.9-.3-2.8.8-5.4 3.5-7.8-.2 2.9 1.4 4.7 2.6 6.2 1.2 1.5 1.9 3 1.9 4.5"/><path d="M19.5 14.5a7.5 7.5 0 0 1-4.6 6" /><path d="M16.5 21.6l-1.6-1.1 1.2-1.6"/>',
+  awaken: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><path d="M12 8.2l1.1 2.7 2.7 1.1-2.7 1.1L12 15.8l-1.1-2.7L8.2 12l2.7-1.1z" fill="currentColor"/><path d="M12 2v2M12 20v2M4.5 4.5l1.4 1.4M18.1 18.1l1.4 1.4M19.5 4.5l-1.4 1.4M5.9 18.1l-1.4 1.4" opacity=".6"/>',
+  transcend: '<path d="M12 2.5l3 5.2H9z" fill="currentColor" fill-opacity=".25"/><path d="M12 2.5v19"/><path d="M5 10.5l7 4 7-4"/><path d="M3.5 16l8.5 5.5 8.5-5.5"/><circle cx="12" cy="10" r="1.6" fill="currentColor"/>',
+  dimension: '<path d="M12 2.5l8.5 4.9v9.2L12 21.5l-8.5-4.9V7.4z"/><path d="M12 12l8.5-4.6M12 12L3.5 7.4M12 12v9.5"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/>',
+  genesis: '<circle cx="12" cy="12" r="4" fill="currentColor" fill-opacity=".35"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4M4.6 4.6l2.8 2.8M16.6 16.6l2.8 2.8M19.4 4.6l-2.8 2.8M7.4 16.6l-2.8 2.8"/><circle cx="12" cy="12" r="7.5" opacity=".4"/>',
+  crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 10H5z" fill="currentColor" fill-opacity=".2"/><path d="M5 21h14"/><circle cx="12" cy="5" r="1" fill="currentColor"/>',
+  auto: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 3.5v4.5h-4.5"/><path d="M10 8.5v7l5.5-3.5z" fill="currentColor"/>',
+  law: '<path d="M12 3v18M7 21h10"/><path d="M4 7h16"/><path d="M6 7l-3 7a3.2 3.2 0 0 0 6 0zM18 7l-3 7a3.2 3.2 0 0 0 6 0z"/>',
+  book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H19v-3"/><path d="M12 7l1 2 2 .9-2 .9-1 2-1-2-2-.9 2-.9z" fill="currentColor"/>',
+  furnace: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M12 17c2 0 3.2-1.3 3.2-3 0-1.5-1-2.4-1.6-3.2-.2.9-.6 1.4-1.2 1.6.2-1.5-.5-2.9-1.9-4.2.1 1.6-.8 2.6-1.4 3.4-.5.7-.3 1.5-.3 2.4 0 1.7 1.2 3 3.2 3z" fill="currentColor" fill-opacity=".3"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 3.5V8h4.5"/><path d="M12 7.5V12l3 2"/>',
 };
 
 export function icon(name, cls = '') {
