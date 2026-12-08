@@ -1,0 +1,11 @@
+{
+  "name": "lumina-break",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LUMINA BREAK — 無量大数の彼方へ (インクリメンタル × ローグライト)",
+  "scripts": {
+    "sim": "node tools/sim.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}

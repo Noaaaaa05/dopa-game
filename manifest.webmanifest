@@ -1,0 +1,16 @@
+{
+  "name": "LUMINA BREAK — 無量大数の彼方へ",
+  "short_name": "LUMINA BREAK",
+  "description": "タップで虚晶を砕き、星紋を集め、無量大数の彼方を目指すインクリメンタル×ローグライト",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#05060f",
+  "theme_color": "#05060f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
