@@ -23,12 +23,14 @@ const resolveModals = async () => {
   for (let i = 0; i < 6; i++) {
     const c = page.locator('#modal-root .modal:not(.closing) .scard, #modal-root .modal:not(.closing) .route');
     if (!(await c.count())) return;
-    await wait(600);
-    const bb = await c.first().boundingBox();
-    await c.first().tap();
-    await wait(120);
-    const st = await page.evaluate(([x, y]) => ({ sel: document.querySelectorAll('#modal-root .sel').length, top: document.elementFromPoint(x, y)?.className, modals: [...document.querySelectorAll('#modal-root .modal')].map((m) => m.className) }), [bb.x + bb.width / 2, bb.y + bb.height / 2]);
-    if (!st.sel) { console.log('resolveModals: 選択されず', JSON.stringify(st)); await shot('zz-debug'); }
+    await wait(700);
+    let sel = 0;
+    for (let k = 0; k < 3 && !sel; k++) {
+      await c.first().tap();
+      await wait(150);
+      sel = await page.evaluate(() => document.querySelectorAll('#modal-root .modal:not(.closing) .sel').length);
+    }
+    if (!sel) { console.log('resolveModals: 選択できませんでした'); await shot('zz-debug'); }
     await page.locator('#modal-root .modal:not(.closing) .confirm-btn').tap({ timeout: 5000 });
     await wait(700);
   }

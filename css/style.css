@@ -97,7 +97,21 @@ b, .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .tile:nth-child(4) .tile-ico { color: #b8c4e8; background: rgba(255,255,255,.08); }
 .tile-ico .ico { width: 20px; height: 20px; }
 .badge { position: absolute; top: 6px; right: 8px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; font-style: normal; font-size: 11px; line-height: 18px; background: var(--mag); color: #fff; box-shadow: 0 0 10px var(--mag); }
-.title-foot { margin: 0; font-size: 11px; color: var(--dim); letter-spacing: 0.1em; }
+.title-foot { margin: 0; font-size: 11px; color: var(--dim); letter-spacing: 0.1em; display: flex; align-items: center; justify-content: center; gap: 14px; }
+.link-btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line2); background: rgba(255,255,255,.05); color: var(--sub); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
+.link-btn svg { width: 15px; height: 15px; }
+.link-btn:active { transform: scale(.95); }
+.help { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.help-sec { display: grid; grid-template-columns: 40px 1fr; gap: 12px; padding: 12px; border-radius: 16px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.help-ico { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--hc); background: color-mix(in srgb, var(--hc) 16%, transparent); }
+.help-ico svg { width: 22px; height: 22px; }
+.help-sec h3 { margin: 2px 0 4px; font-size: 14px; color: #fff; }
+.help-sec p { margin: 0; font-size: 12.5px; line-height: 1.7; color: var(--sub); }
+.help-sec b { color: #e8f4ff; }
+.help-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.help-tag b { color: inherit; }
+.help-tag { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px 3px 5px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); }
+.help-tag svg { width: 14px; height: 14px; }
 
 /* ───────── ゲーム画面 ───────── */
 #scr-game { flex-direction: column; padding-top: var(--sat); padding-bottom: var(--sab); padding-left: var(--sal); padding-right: var(--sar); background: var(--bg); }
@@ -189,6 +203,7 @@ b, .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .hint.down::after { bottom: -6px; background: #cfefff; }
 .hint.up::after { top: -6px; background: #fff; }
 .hint.out { animation: fadeOut .25s forwards; }
+.hint.center::after { display: none; }
 
 /* HUD */
 #hud {
@@ -310,6 +325,10 @@ b, .num { font-family: var(--num); font-variant-numeric: tabular-nums; }
 .sheet-foot .btn > span { overflow: hidden; text-overflow: ellipsis; }
 .sheet-foot .btn:first-child:nth-last-child(3), .sheet-foot .btn:first-child:nth-last-child(3) ~ .btn { font-size: 14px; gap: 5px; letter-spacing: 0.01em; padding: 0 8px; }
 .sheet-foot .btn:first-child:nth-last-child(3) svg, .sheet-foot .btn:first-child:nth-last-child(3) ~ .btn svg { width: 18px; height: 18px; flex: none; }
+@media (max-width: 360px) {
+  .sheet-foot { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .sheet-foot .btn:first-child:nth-last-child(3) svg, .sheet-foot .btn:first-child:nth-last-child(3) ~ .btn svg { display: none; }
+}
 .sheet-foot .reroll-btn { gap: 5px; font-size: 14px; }
 .sheet-foot .reroll-btn svg { width: 18px; height: 18px; flex: none; }
 .full .sheet { height: calc(100% - var(--sat) - 10px); }
@@ -453,6 +472,12 @@ textarea.io { width: 100%; height: 90px; border-radius: 12px; padding: 10px; bac
 .toast .t-ico { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: rgba(255,213,77,.15); color: var(--gold); flex: none; }
 .toast small { display: block; font-size: 11px; color: var(--sub); font-weight: 600; }
 .toast.out { animation: toastOut .3s forwards; }
+body.ingame #toast-root { top: auto; }
+body.ingame .toast { padding: 7px 14px 7px 9px; font-size: 12px; border-radius: 14px; background: rgba(16, 18, 44, .9); animation-name: toastInB; }
+body.ingame .toast .t-ico { width: 26px; height: 26px; }
+body.ingame .toast.out { animation: toastOutB .3s forwards; }
+@keyframes toastInB { from { opacity: 0; transform: translateY(16px) scale(.95); } }
+@keyframes toastOutB { to { opacity: 0; transform: translateY(10px); } }
 .toast.ach .t-ico { color: var(--gold); }
 .toast.core .t-ico { color: #c79bff; background: rgba(199,155,255,.15); }
 .toast.info .t-ico { color: var(--cyan); background: rgba(94,240,255,.12); }

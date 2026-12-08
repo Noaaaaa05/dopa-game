@@ -48,6 +48,7 @@ export class UI {
       else if (k === 'cores') this.showCores();
       else if (k === 'ach') this.showAch();
       else if (k === 'settings') this.showSettings();
+      else if (k === 'help') this.showHelp();
     }));
     this.buildUpgrades();
     this.hintLayer = h('<div id="hint-global" style="position:fixed;inset:0;z-index:60;pointer-events:none"></div>');
@@ -72,6 +73,7 @@ export class UI {
   // ───────── 画面 ─────────
   showScreen(id) {
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+    document.body.classList.toggle('ingame', id === 'scr-game');
   }
   updateTitle() {
     const m = this.g.meta;
@@ -418,6 +420,11 @@ export class UI {
   }
   toast(title, sub = '', ico = 'trophy', cls = 'ach', dur = 2800) {
     const root = $('toast-root');
+    // ゲーム中は敵のHPバーを隠さないよう、バトル領域の下端に表示する
+    if (document.body.classList.contains('ingame')) {
+      const b = $('battle').getBoundingClientRect();
+      root.style.bottom = Math.max(8, window.innerHeight - b.bottom + 10) + 'px';
+    } else root.style.bottom = '';
     while (root.children.length > 2) root.firstChild.remove();
     const el = h(`<div class="toast ${cls}"><span class="t-ico">${icon(ico)}</span><div><div class="t-title"></div>${sub ? '<small></small>' : ''}</div></div>`);
     el.querySelector('.t-title').textContent = title;
@@ -429,8 +436,8 @@ export class UI {
     const m = this.g.meta;
     m.hints ||= {};
     if (m.hints[id]) return;
-    // モーダル表示中は重ならないよう、閉じた後に出す
-    if (this.modals.length) {
+    // モーダル表示中や別のヒント表示中は重ならないよう、後で出す
+    if (this.modals.length || this.hintLayer.querySelector('.hint:not(.out)')) {
       this.pendingHints ||= [];
       if (!this.pendingHints.some((p) => p[0] === id)) this.pendingHints.push([id, text, target, dir, dur]);
       return;
@@ -449,14 +456,28 @@ export class UI {
     const vw = window.innerWidth;
     const cx = rect.left + rect.width / 2;
     const left = Math.max(10, Math.min(vw - bw - 10, cx - bw / 2));
-    const top = dir === 'down' ? rect.top - bh - 12 : rect.bottom + 12;
+    const top = dir === 'down' ? rect.top - bh - 12 : dir === 'center' ? rect.top - bh / 2 : rect.bottom + 12;
     el.style.left = left + 'px'; el.style.top = Math.max(8, top) + 'px';
     el.style.setProperty('--ax', (cx - left) + 'px');
-    const kill = () => { el.classList.add('out'); setTimeout(() => el.remove(), 260); };
+    let dead = false;
+    const kill = () => {
+      if (dead) return;
+      dead = true;
+      el.classList.add('out');
+      setTimeout(() => { el.remove(); this.flushHints(); }, 260);
+    };
     el.addEventListener('pointerdown', kill);
     setTimeout(kill, dur);
   }
   clearHints() { this.hintLayer.innerHTML = ''; }
+  flushHints() {
+    if (!this.pendingHints?.length || this.modals.length || !$('scr-game').classList.contains('active')) return;
+    if (this.hintLayer.querySelector('.hint:not(.out)')) return;
+    const p = this.pendingHints.shift();
+    // 流れ星など時間が経つと意味のないヒントは捨てる (また発生した時に出る)
+    if (p[0] === 'star') { this.flushHints(); return; }
+    this.hint(...p);
+  }
 
   // ───────── モーダル基盤 ─────────
   modal({ cls = '', title = '', sub = '', head = '', body = '', foot = [], closable = true, onClose = null, closeBtn = false }) {
@@ -481,14 +502,7 @@ export class UI {
         this.modals = this.modals.filter((m) => m !== api);
         setTimeout(() => el.remove(), 200);
         if (onClose) onClose();
-        if (!this.modals.length && this.pendingHints?.length) {
-          setTimeout(() => {
-            if (this.modals.length || !$('scr-game').classList.contains('active')) return;
-            const list = this.pendingHints; this.pendingHints = [];
-            const p = list.pop();
-            if (p) this.hint(...p);
-          }, 450);
-        }
+        if (!this.modals.length) setTimeout(() => this.flushHints(), 450);
       },
       buttons: [],
     };
@@ -661,6 +675,7 @@ export class UI {
       <div class="menu-list">
         <button class="btn primary" data-a="resume">${icon('play')}<span>再開する</span></button>
         <button class="btn" data-a="settings">${icon('settings')}<span>設定</span></button>
+        <button class="btn" data-a="help">${icon('info')}<span>遊び方</span></button>
         <button class="btn" data-a="title">${icon('home')}<span>タイトルへ (ランは保存されます)</span></button>
         <button class="btn danger" data-a="retire">${icon('flag')}<span>帰還する (星核 +${fmt(reward)})</span></button>
       </div></div>`);
@@ -670,11 +685,30 @@ export class UI {
       const a = b.dataset.a;
       if (a === 'resume') m.close();
       else if (a === 'settings') this.showSettings();
+      else if (a === 'help') this.showHelp();
       else if (a === 'title') { m.close(); this.app.toTitle(); }
       else if (a === 'retire') {
         if (await this.confirm(`ランを終了して帰還しますか？<br>星核 <b>+${fmt(reward)}</b> を獲得します。`, '帰還する')) { m.close(); this.app.retire(); }
       }
     }));
+  }
+
+  // ───────── 遊び方 ─────────
+  showHelp() {
+    const sec = (ico, col, title, text) => `<div class="help-sec" style="--hc:${col}"><div class="help-ico">${icon(ico)}</div><div><h3>${title}</h3><p>${text}</p></div></div>`;
+    const tags = TAG_ORDER.map((k) => `<span class="help-tag" style="--tc:${TAGS[k].color}">${icon(TAGS[k].icon)}${TAGS[k].name}</span>`).join('');
+    const body = `<div class="help">
+      ${sec('tap', '#5ef0ff', '砕いて、集めて、強くなる', '画面をタップして敵「虚晶」を砕き、<b>光子</b>を集めよう。光子で<b>光撃</b>(タップ威力)や<b>衛星</b>(自動攻撃)を強化。Lv10ごとにダメージ×2のボーナスがある。複数の指で同時に連打してもOK。')}
+      ${sec('sword', '#ff6f8e', '強敵とボス', '深度5ごとに<b>強敵</b>、深度10ごとに<b>ボス</b>が出現。ボスは制限時間内に倒さないと<b>ライフが1減る</b>。勝てないときは前の深度で光子を稼いで強化し、「ボスに挑戦」で再挑戦しよう。ライフが0になるとラン終了。')}
+      ${sec('card', '#c79bff', '星紋とシナジー', `強敵やボスを倒すと、ランダムな能力<b>「星紋」</b>を3枚から1枚選べる。同じ属性を<b>2・4・6</b>個集めるとシナジーが発動し、効果が跳ね上がる。毎回違う組み合わせを試そう。<span class="help-tags">${tags}</span>`)}
+      ${sec('crit', '#ffd54d', '会心は重なる', '会心が発生すると、さらに会心判定を重ねて<b>超会心→極会心→神会心…</b>と段階が上がり、ダメージが掛け算で増えていく。連続タップで<b>コンボ</b>が繋がり倍率アップ。')}
+      ${sec('rush', '#ff6fd8', 'ラッシュ', '攻撃や撃破でゲージが貯まり、満タンで<b>RUSH</b>ボタンが光る。発動中は全ダメージ×3、会心率アップ。ボス戦の切り札に。(設定で自動発動も可能)')}
+      ${sec('shoot', '#fff0a8', '流れ星', 'ときどき画面を横切る流れ星をタップすると、<b>光子の雨・ラッシュ・星の祝福・星紋</b>のどれかが手に入る。')}
+      ${sec('wind', '#7dffb2', '航路', 'ボスを倒すと次のゾーンへ進む<b>航路</b>を選ぶ。敵が強くなる代わりに報酬が増えるなど、リスクとリターンを見極めよう。')}
+      ${sec('constellation', '#b47bff', '帰還と永続強化', 'ランが終わる(帰還・ライフ切れ)と、到達深度に応じて<b>星核</b>を獲得。タイトルの<b>星図</b>で永続強化すれば、次のランはもっと深くへ。深く潜るほど新しい<b>核</b>(初期能力の異なる機体)が解放される。')}
+      ${sec('clock', '#9be9ff', '放置でも成長', 'ゲームを閉じている間も衛星が光子を稼ぐ(最大4時間)。セーブは自動。設定からデータの書き出し・読み込みもできる。')}
+    </div>`;
+    this.modal({ cls: 'full', title: '遊び方', body, closeBtn: true });
   }
 
   // ───────── リザルト ─────────
