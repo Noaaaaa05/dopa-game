@@ -264,11 +264,13 @@ class App {
       const [a, b] = map[kind];
       ui.banner(a, b, 'gold', 1600);
     });
-    g.on('upgrade', ({ id, lv, milestone }) => {
+    g.on('upgrade', ({ id, lv, n, milestone }) => {
       this.sound.buy(milestone);
       if (milestone) {
+        const u = UPGRADE_MAP[id];
+        const k = Math.floor(lv / u.step) - Math.floor((lv - (n || 1)) / u.step);
         ui.flashUpgrade(id);
-        ui.toast(`${UPGRADE_MAP[id].name} Lv${lv} 到達`, `ダメージ×${UPGRADE_MAP[id].stepMul}！`, 'boost', 'info', 1600);
+        ui.toast(`${u.name} Lv${Math.floor(lv / u.step) * u.step} 到達`, `ダメージ×${fmt(u.stepMul ** Math.max(1, k))}！`, 'boost', 'info', 1600);
       }
     });
     g.on('ach', (a) => { ui.toast(`実績解除: ${a.name}`, `${a.desc} ・ 星核 +${fmt(a.reward)}`, 'trophy', 'ach', 3200); snd.achieve(); this.save(); });
