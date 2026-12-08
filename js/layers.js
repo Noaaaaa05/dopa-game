@@ -3,6 +3,7 @@
 import { N, ZERO } from './big.js';
 import { fmtMulLog, fmt } from './util.js';
 import { CARDS, RARITY } from './data.js';
+import { smApplyPerm } from './constel.js';
 
 const LG2 = Math.log10(2);
 const lg = (x) => Math.log10(x);
@@ -422,6 +423,8 @@ export function computePerm(meta, opts = {}) {
       n.eff(P, Math.min(lv, n.max), meta);
     }
   }
+  // 星図 (放置報酬など永続側に効くノード)
+  if (!opts.noL1) smApplyPerm(meta, P);
   // 試練
   for (const c of CHALLENGES) {
     const t = (meta.chal && meta.chal[c.id]) || 0;

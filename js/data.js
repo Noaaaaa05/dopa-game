@@ -71,6 +71,10 @@ export function baseStats() {
     ptRun: [0, 0, 0, 0, 0, 0],
     depthGrow: 0, timeGrow: 0, timeCap: 0, need: 0, warn: 1,
     stepTap: 0, stepAuto: 0, growthCut: 0,
+    // ── v3 (星図・装備・衛星・必殺技・契約など) ──
+    satSpd: 1, satSlots: 0, satPow: 0, bossHeal: 0, guard: 0, depthHeal: 0, eliteGold: 1, artCd: 1, artPow: 0,
+    gearDrop: 1, gearLuck: 0, spBossDmg: 1, bossRush: 0, matMul: 1, rdMul: 1, lowLifeCrit: 0, bossChoices: 0,
+    triumph: 0, openMul: 0, critNo: false,
   };
 }
 

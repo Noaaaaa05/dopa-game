@@ -12,6 +12,7 @@ import {
   LAWS, lawCost, codexPct, masteryStars,
 } from './layers.js';
 import { weightedPick } from './util.js';
+import { STARMAP, SM_MAP, smCost, smCanLevel } from './constel.js';
 
 export const BAL = {
   hp0: 6, hpA: 0.2, hpB: 0.0002,
@@ -111,10 +112,11 @@ export class Game {
 
   // ───────── 星図 (星核で強化) ─────────
   metaLv(id) { return this.meta.up[id] || 0; }
-  metaCost(id) { const m = META_MAP[id]; return N.fromLog(LOG(m.base) + this.metaLv(id) * LOG(m.growth)).ceil(); }
-  metaUnlocked(id) { const m = META_MAP[id]; return !m.req || this.meta.best >= m.req; }
+  metaCost(id) { return smCost(SM_MAP[id], this.metaLv(id)); }
+  metaUnlocked(id) { const m = SM_MAP[id]; return !!m && smCanLevel(this.meta, m); }
   buyMeta(id) {
-    const m = META_MAP[id];
+    const m = SM_MAP[id];
+    if (!m) return false;
     const lv = this.metaLv(id);
     if (lv >= m.max || !this.metaUnlocked(id)) return false;
     const c = this.metaCost(id);
@@ -128,11 +130,12 @@ export class Game {
     let n = 0;
     for (; n < limit; n++) {
       let best = null, bestC = Infinity;
-      for (const m of META) {
+      for (const m of STARMAP) {
         const lv = this.metaLv(m.id);
         if (lv >= m.max || !this.metaUnlocked(m.id)) continue;
         let c = this.metaCost(m.id).l;
         if (m.id === 'm_tap' || m.id === 'm_auto' || m.id === 'm_power') c += LOG(0.7);
+        else if (m.max === 1) c += LOG(0.5); // 1回きりの強力なノードは優先
         if (c < bestC) { bestC = c; best = m.id; }
       }
       if (!best || !this.buyMeta(best)) break;
@@ -211,7 +214,7 @@ export class Game {
     const S = baseStats();
     const P = this.permFor(r);
     const voidChal = r && r.chal === 'ch_void';
-    if (!voidChal) for (const m of META) { const lv = this.metaLv(m.id); if (lv > 0) m.apply(S, lv); }
+    if (!voidChal) for (const m of STARMAP) { const lv = this.metaLv(m.id); if (lv > 0) m.apply(S, Math.min(lv, m.max)); }
     // 永続ボーナス (階層スキル・試練・炉・律・図鑑)
     S.critChance += P.critChance; S.critDmg += P.critDmg; S.critTierBonus += P.critTier; S.luck += P.luck;
     S.comboCap += P.comboCap; S.comboPer += P.comboPer; S.comboWindow += P.comboWin;
@@ -349,6 +352,8 @@ export class Game {
     if (S.depthGrow) m += S.depthGrow * (r.depth - 1);
     if (S.timeGrow) m += LOG(Math.min(1 + S.timeGrow * (r.stats.time / 60), 1 + S.timeCap));
     if (r.enemy && r.enemy.type === 'boss' && S.bossDmgMul > 1) m += LOG(S.bossDmgMul);
+    if (r.enemy && r.enemy.sp && S.spBossDmg > 1) m += LOG(S.spBossDmg);
+    if (S.openMul && r.stats.time < 90) m += S.openMul;
     return m;
   }
   autoRawLog() {
@@ -358,6 +363,7 @@ export class Game {
     if (S.massProd) d += LOG(1 + S.massProd * r.massProd);
     if (r.ocT > 0) d += LOG(1 + r.oc);
     if (S.upAutoMul) d += S.upAutoMul * this.totalUpLevels();
+    if (S.satSpd !== 1) d += LOG(S.satSpd);
     return d;
   }
   autoLog() { return this.autoRawLog() + this.globalLog(); }
@@ -386,7 +392,8 @@ export class Game {
   critChanceNow() {
     const S = this.S, r = this.run, P = this.permFor(r);
     if (P.rules.invert) return 0;
-    return S.critChance + (r.rushT > 0 ? S.rushCrit : 0) + r.starRead;
+    if (S.critNo) return 0;
+    return S.critChance + (r.rushT > 0 ? S.rushCrit : 0) + r.starRead + (r.lives === 1 ? S.lowLifeCrit : 0);
   }
   rollTier(chance) {
     let t = Math.floor(chance);
@@ -403,8 +410,8 @@ export class Game {
   goldLog() { const S = this.S; return S.goldLg + (this.run.rushT > 0 ? LOG(S.rushGold) : 0); }
   killReward(type = 'normal', depth = this.run.depth) {
     let g = enemyGoldLog(depth) + this.goldLog();
-    if (type === 'elite') g += LOG(BAL.eliteGold);
-    else if (type === 'boss') g += LOG(BAL.bossGold);
+    if (type === 'elite') g += LOG(BAL.eliteGold * this.S.eliteGold);
+    else if (type === 'boss') g += LOG(BAL.bossGold * this.S.eliteGold);
     else if (type === 'golden') g += LOG(BAL.goldenGold * this.S.goldenMul);
     return N.fromLog(g);
   }
@@ -515,6 +522,7 @@ export class Game {
       // 圧倒的に強いときは警告を短縮してテンポを保つ
       r.warnT = this.tapLog() + LOG(3) >= hl ? 0.35 : BAL.warn;
       if (S.bigBang) e.hp = e.hp.mul(1 - S.bigBang);
+      if (S.bossRush > 0) this.addRush(S.bossRush / Math.max(0.01, S.rushGain));
       this.emit('bossWarn', e);
     } else r.warnT = 0;
     if (carry && !carry.zero && type !== 'boss') e.hp = N.max(e.maxHp.mul(0.02), e.hp.sub(carry));
@@ -562,6 +570,8 @@ export class Game {
       r.stats.bossKills++; this.meta.life.bossKills++;
       r.bossT = 0; r.farming = false;
       if (S.blessBoss) r.blessT = Math.max(r.blessT, S.blessBoss * S.blessDur);
+      if (S.bossHeal > 0 && r.lives < S.lives && this.rand() < S.bossHeal) this.healLife(1);
+      if (S.triumph > 0) r.triumph = Math.min(2, (r.triumph || 0) + S.triumph);
       const trial = r.route === 'trial';
       this.advance();
       if (!this.run) return;
@@ -605,6 +615,7 @@ export class Game {
       this.addGold(N.min(r.photons.mul(S.interest), cap), 'interest');
     }
     const m = this.meta;
+    if (S.depthHeal && r.depth % S.depthHeal === 0 && r.lives < S.lives) this.healLife(1);
     for (let k = 1; k <= 5; k++) if (r.depth > m.L[k].best) m.L[k].best = r.depth;
     if (r.depth > m.best) {
       const before = m.best;
@@ -880,7 +891,9 @@ export class Game {
 
   bossFail() {
     const r = this.run, S = this.S;
-    r.lives--;
+    const guarded = S.guard > 0 && this.rand() < S.guard;
+    if (guarded) this.emit('guard', {});
+    else r.lives--;
     r.stats.bossFails++;
     r.combo = 0; r.comboT = 0;
     if (r.lives <= 0 && S.revive > r.revives) {
@@ -1031,7 +1044,8 @@ export class Game {
     const hidCands = full ? [] : CARDS.filter((c) => c.hidden && !owned[c.id] && (!mono || c.tags.includes(mono)) && c.cond(this));
     const chosen = [];
     const used = new Set();
-    for (let i = 0; i < S.choices; i++) {
+    const nChoice = S.choices + (src === 'boss' ? S.bossChoices : 0);
+    for (let i = 0; i < nChoice; i++) {
       const roll = this.rand();
       const fc = fuseCands.filter((f) => !used.has(f.id));
       if (fc.length && roll < Math.min(0.6, 0.18 * P.fusionRate)) { const f = fc[Math.floor(this.rand() * fc.length)]; used.add(f.id); chosen.push(f.id); continue; }
@@ -1185,7 +1199,7 @@ export class Game {
   coreRewardFor(run = this.run) {
     const base = coreRewardAt(run.maxDepth);
     const core = CORE_MAP[run.core];
-    const mult = (1 + 0.15 * this.metaLv('m_corebonus') + run.coreBonus) * (core.coreMul || 1);
+    const mult = (1 + 0.15 * this.metaLv('m_corebonus') + run.coreBonus + (run.triumph || 0)) * (core.coreMul || 1);
     let lg = this.permFor(run).lgCore;
     if (this.run === run) lg += this.S.lgCore;
     return N.max(ONE, base.mul(mult).mulLog(lg)).floor();

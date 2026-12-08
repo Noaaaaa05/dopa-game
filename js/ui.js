@@ -1,6 +1,6 @@
 // DOM UI: パネル・モーダル・トースト・ヒント
 import {
-  UPGRADES, UPGRADE_MAP, CARDS, CARD_MAP, TAGS, TAG_ORDER, SYNERGY, RARITY, META, CORES, CORE_MAP,
+  UPGRADES, UPGRADE_MAP, CARDS, CARD_MAP, TAGS, TAG_ORDER, SYNERGY, RARITY, CORES, CORE_MAP,
   ROUTE_MAP, ACHIEVEMENTS, zoneOf, TIER_NAMES, EVO_NAMES, EVO_PERK, SETS,
 } from './data.js';
 import { upValueLog } from './game.js';
@@ -9,6 +9,7 @@ import { fmt, fmtTime, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
 import { LAYERS, CHAL_MAP, chalGoal } from './layers.js';
 import { LayerUI } from './ui-layers.js';
+import { ConstelUI } from './ui-constel.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -108,7 +109,7 @@ export class UI {
       $('btn-abandon').hidden = true;
     }
     // タイル (解放済みの機能だけ並べる)
-    const afford = META.filter((x) => g.metaUnlocked(x.id) && g.metaLv(x.id) < x.max && g.metaCost(x.id).lte(m.cores)).length;
+    const afford = this.smAffordable();
     const newCores = CORES.filter((c) => g.coreUnlocked(c.id) && !(m.seenCores || {})[c.id] && c.id !== 'white').length;
     let ready = 0;
     for (let k = 1; k <= 5; k++) if (g.canPrestige(k)) ready++;
@@ -864,38 +865,6 @@ export class UI {
   }
 
   // ───────── 星図 (永続強化) ─────────
-  showMeta() {
-    const g = this.g;
-    const body = h('<div></div>');
-    const m = this.modal({
-      cls: 'full', head: `<h2>星図</h2><p>星核を使って永続的に強くなる</p><div class="meta-bank">${icon('core')}<span class="mb-n"></span></div>`,
-      body, closeBtn: true, onClose: () => this.updateTitle(),
-    });
-    const render = () => {
-      m.el.querySelector('.mb-n').textContent = fmt(g.meta.cores);
-      body.innerHTML = '';
-      for (const x of META) {
-        const lv = g.metaLv(x.id);
-        const unlocked = g.metaUnlocked(x.id);
-        const maxed = lv >= x.max;
-        const cost = g.metaCost(x.id);
-        const can = unlocked && !maxed && g.meta.cores.gte(cost);
-        const row = h(`<div class="meta-row ${unlocked ? '' : 'locked'}">
-          <span class="m-ico">${icon(unlocked ? x.icon : 'lock')}</span>
-          <div><div class="m-name">${x.name}<small>Lv${lv}${x.max < 1000 ? '/' + x.max : ''}</small></div>
-          <div class="m-desc">${unlocked ? (lv ? x.desc(lv) : '未習得') + (maxed ? '' : ` → <em>${x.desc(lv + 1)}</em>`) : `最高深度 ${x.req} で解放`}</div></div>
-          <button class="m-buy ${maxed ? 'maxed' : can ? '' : 'off'}">${maxed ? 'MAX' : unlocked ? `<small>習得</small><span>${icon('core')} ${fmt(cost)}</span>` : icon('lock')}</button>
-        </div>`);
-        row.querySelector('.m-buy').addEventListener('click', () => {
-          if (g.buyMeta(x.id)) { this.app.sound.buy(true); g.refreshPerm(); this.app.save(); const y = body.parentElement.scrollTop; render(); body.parentElement.scrollTop = y; }
-          else this.app.sound.denied();
-        });
-        body.appendChild(row);
-      }
-    };
-    render();
-  }
-
   // ───────── 核の選択 ─────────
   showCores() {
     const g = this.g, meta = g.meta;
@@ -1005,4 +974,4 @@ export class UI {
 }
 
 // 輪廻・スキルボード・図鑑などの画面 (ui-layers.js)
-Object.assign(UI.prototype, LayerUI);
+Object.assign(UI.prototype, LayerUI, ConstelUI);
