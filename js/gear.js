@@ -367,6 +367,7 @@ export function mainText(it) {
   const v = mainLog(it);
   return `${SLOT_MAP[s].main}${M(v)}`;
 }
+export function isCursed(it) { const b = GEAR_MAP[it.b]; return !!(b && UNI[b.u] && UNI[b.u][2]); }
 export function uniText(it) { const u = UNI[GEAR_MAP[it.b].u]; return u ? u[0](uniPot(it)) : ''; }
 export function itemName(it) {
   const b = GEAR_MAP[it.b];

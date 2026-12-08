@@ -1,6 +1,7 @@
 // Canvas レンダラー: 背景・敵・プレイヤー核・エフェクト・ダメージ数値
 import { TIER_COLORS, TIER_NAMES, CORE_MAP } from './data.js';
 import { fmt, seeded, ease, clamp } from './util.js';
+import { RenderV3 } from './render-v3.js';
 
 const TAU = Math.PI * 2;
 
@@ -24,6 +25,7 @@ export class Renderer {
     this.quality = 'high';
     this.dmgMode = 'all';
     this.shakeOn = true;
+    this.fxLevel = 'high';
     this.parts = []; this.nums = []; this.beams = []; this.bolts = []; this.timers = [];
     this.bgStars = [];
     this.glowCache = new Map();
@@ -510,7 +512,11 @@ export class Renderer {
     if (rush) this.drawRushAura();
     if (r && r.blessT > 0) this.drawBless(dt);
     // 敵
-    if (this.vis && !this.vis.dead) this.drawEnemy(dt);
+    if (this.vis && !this.vis.dead) {
+      this.drawBossFx(false); this.drawFormation(false);
+      this.drawEnemy(dt);
+      this.drawBossFx(true); this.drawFormation(true);
+    }
     // 流れ星
     this.drawShootingStar(dt);
     // 核と衛星
@@ -910,3 +916,6 @@ export function hslToRgb(h, s, l) {
   const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
   return `${Math.round(f(0) * 255)},${Math.round(f(8) * 255)},${Math.round(f(4) * 255)}`;
 }
+
+// 衛星の編成・特殊ボス・必殺技・装備の描画 (render-v3.js)
+Object.assign(Renderer.prototype, RenderV3);

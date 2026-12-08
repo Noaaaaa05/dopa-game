@@ -297,8 +297,11 @@ export const LayerUI = {
     const g = this.g, m = g.meta;
     const release = this.holdPause();
     let tab = 'cards', filter = 'all';
+    const st = {};
     const body = h('<div class="cx"></div>');
-    const api = this.modal({ cls: 'full cx-modal', head: '<h2>星紋図鑑</h2><p class="cx-sum"></p><div class="cx-tabs"><button data-t="cards" class="active">星紋</button><button data-t="hist">履歴</button><button data-t="bonus">収集ボーナス</button></div>', body, closeBtn: true, onClose: release });
+    const extra = this.codexTabs();
+    const tabsHtml = [['cards', '星紋'], ['hist', '履歴'], ['bonus', '収集ボーナス'], ...extra].map(([k, t]) => `<button data-t="${k}" class="${k === 'cards' ? 'active' : ''}">${t}</button>`).join('');
+    const api = this.modal({ cls: 'full cx-modal', head: `<h2>図鑑</h2><p class="cx-sum"></p><div class="cx-tabs scroll">${tabsHtml}</div>`, body, closeBtn: true, onClose: release });
     const sum = () => {
       const n = codexCount(m), pct = codexPct(m);
       let stars = 0; for (const id in m.codex) stars += masteryStars(m.codex[id].n);
@@ -311,6 +314,7 @@ export const LayerUI = {
     }));
     const render = () => {
       sum();
+      if (extra.some(([k]) => k === tab)) { this.renderCodexV3(tab, body, st); return; }
       if (tab === 'cards') {
         const rar = ['all', ...RAR_ORDER, 'hid'];
         let html = `<div class="cx-filter">${rar.map((r) => `<button data-f="${r}" class="${filter === r ? 'active' : ''}" style="${RARITY[r] ? `--rc:${RARITY[r].color}` : ''}">${r === 'all' ? '全て' : r === 'hid' ? '隠し' : RARITY[r].name}</button>`).join('')}</div>`;
@@ -402,6 +406,7 @@ export const LayerUI = {
     const api = this.modal({ cls: 'full', title: '試練', sub: '制約のあるランで目標の深度に到達すると達成。段階が上がるほど目標は深くなり、報酬は永続で強くなる。', body, closeBtn: true, onClose: release });
     let html = '';
     for (const c of CHALLENGES) {
+      if (!g.chalAvail(c.id)) continue;
       const t = m.chal[c.id] || 0;
       const done = t >= CHAL_MAX;
       html += `<div class="ch-row ${done ? 'done' : ''}">
@@ -513,8 +518,10 @@ export const LayerUI = {
     if (P.auto.furnace) lay += tg('furnace', '自動炉', '次元エネルギーで炉を自動強化');
     if (P.auto.law) lay += tg('law', '自動の律', '創世ポイントで律を自動強化');
     if (lay) html += `<div class="set-group"><h4>輪廻</h4>${lay}</div>`;
-    html += '<p class="credits">自動化はスキルボードで解放される。条件の「累計の10%」などは、その階層で今までに得た累計ポイントに対する割合。</p>';
+    html += this.autoV3Html();
+    html += '<p class="credits">自動化はスキルボードと研究所で解放される。条件の「累計の10%」などは、その階層で今までに得た累計ポイントに対する割合。</p>';
     body.innerHTML = html;
+    this.bindAutoV3(body);
     body.querySelectorAll('.toggle[data-k]').forEach((b) => b.addEventListener('click', () => { const k = b.dataset.k; A[k] = !A[k]; b.classList.toggle('on', A[k]); this.app.sound.ui(); }));
     body.querySelectorAll('.toggle[data-p]').forEach((b) => b.addEventListener('click', () => { const k = +b.dataset.p; A.pOn[k] = !A.pOn[k]; b.classList.toggle('on', A.pOn[k]); this.app.sound.ui(); }));
     body.querySelectorAll('.seg').forEach((sg) => sg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {

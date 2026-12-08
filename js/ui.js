@@ -10,6 +10,15 @@ import { icon } from './icons.js';
 import { LAYERS, CHAL_MAP, chalGoal } from './layers.js';
 import { LayerUI } from './ui-layers.js';
 import { ConstelUI } from './ui-constel.js';
+import { GearUI } from './ui-gear.js';
+import { SatUI } from './ui-sats.js';
+import { WorldUI } from './ui-world.js';
+import { RecordUI } from './ui-records.js';
+import { sysOn } from './unlock.js';
+import { AREA_MAP, BOSS_KINDS, pactHeat } from './world.js';
+import { power, GRAR } from './gear.js';
+import { ART_MAP } from './sats.js';
+import { labLv, labSlots } from './lab.js';
 
 const $ = (id) => document.getElementById(id);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -83,6 +92,8 @@ export class UI {
       meta: () => this.showMeta(), cores: () => this.showCores(), ach: () => this.showAch(), settings: () => this.showSettings(),
       help: () => this.showHelp(), hub: () => this.showHub(), codex: () => this.showCodex(), chal: () => this.showChallenges(),
       furnace: () => this.showFurnace(), laws: () => this.showLaws(), auto: () => this.showAuto(),
+      gear: () => this.showGear(), forge: () => this.showGear('forge'), sats: () => this.showSats(), arts: () => this.showArts(),
+      map: () => this.showMap(), pact: () => this.showPacts(), lab: () => this.showLab(), arena: () => this.showArena(),
     };
     if (map[k]) map[k]();
   }
@@ -114,20 +125,32 @@ export class UI {
     let ready = 0;
     for (let k = 1; k <= 5; k++) if (g.canPrestige(k)) ready++;
     const hubOn = m.best >= 60 || g.layerUnlocked(1);
-    const anyAuto = Object.keys(P.auto).length > 0;
+    const anyAuto = Object.keys(P.auto).length > 0 || ['au_salv', 'au_equip', 'au_art', 'au_sat', 'au_synth', 'au_lab', 'au_stop', 'au_arena'].some((id) => labLv(m, id));
+    const on = (id) => sysOn(m, id);
+    const newGear = on('gear') ? m.gear.inv.filter((x) => x.n).length : 0;
+    const labIdle = on('lab') && m.lab.q.length < labSlots(m) && m.lab.rd >= 10 ? '!' : 0;
+    const keysFull = on('arena') && (m.arena.keys || 0) >= g.keyCap() ? '!' : 0;
+    // 並び: 準備 → 成長 → 挑戦 → 記録
     const tiles = [
-      ['meta', 'constellation', '星図', afford, ''],
-      ['cores', 'core', '核', newCores, ''],
-      hubOn ? ['hub', 'rebirth', '輪廻', ready, 'hub', ready ? 'glow' : ''] : null,
-      Object.keys(m.codex).length ? ['codex', 'book', '図鑑', 0, 'codex'] : null,
-      P.chal ? ['chal', 'flag', '試練', 0, 'chal'] : null,
-      P.furnace ? ['furnace', 'furnace', '次元炉', 0, 'furn'] : null,
-      P.laws ? ['laws', 'law', '創世の律', 0, 'law'] : null,
-      anyAuto ? ['auto', 'auto', '自動化', 0, 'auto'] : null,
-      ['ach', 'trophy', '実績', 0, 'ach'],
-      ['settings', 'settings', '設定', 0, 'set'],
+      ['cores', 'core', '核', newCores, 'prep'],
+      on('gear') ? ['gear', 'weapon', '装備', newGear, 'prep'] : null,
+      on('sats') ? ['sats', 'sat', '衛星', 0, 'prep'] : null,
+      on('arts') ? ['arts', 'sparkle', '必殺技', 0, 'prep'] : null,
+      on('map') ? ['map', 'map', '宇宙', 0, 'prep'] : null,
+      on('pact') ? ['pact', 'contract', '契約', (m.pact.on || []).length ? pactHeat(m.pact.on) : 0, 'prep'] : null,
+      ['meta', 'constellation', '星図', afford, 'grow'],
+      hubOn ? ['hub', 'rebirth', '輪廻', ready, 'grow', ready ? 'glow' : ''] : null,
+      on('lab') ? ['lab', 'lab', '研究所', labIdle, 'grow'] : null,
+      P.furnace ? ['furnace', 'furnace', '次元炉', 0, 'grow'] : null,
+      P.laws ? ['laws', 'law', '創世の律', 0, 'grow'] : null,
+      anyAuto ? ['auto', 'auto', '自動化', 0, 'grow'] : null,
+      P.chal || on('arena') ? ['chal', 'flag', '試練', 0, 'chal'] : null,
+      on('arena') ? ['arena', 'skull', '特殊戦', keysFull, 'chal'] : null,
+      Object.keys(m.codex).length ? ['codex', 'book', '図鑑', 0, 'rec'] : null,
+      ['ach', 'trophy', '実績', 0, 'rec'],
+      ['settings', 'settings', '設定', 0, 'rec'],
     ].filter(Boolean);
-    const html = tiles.map(([k, ic, name, badge, cls, extra]) => `<button class="tile t-${cls || k} ${extra || ''}" data-open="${k}"><span class="tile-ico">${icon(ic)}</span><span>${name}</span>${badge ? `<em class="badge">${badge}</em>` : ''}</button>`).join('');
+    const html = tiles.map(([k, ic, name, badge, grp, extra]) => `<button class="tile t-${k} g-${grp} ${extra || ''}" data-open="${k}"><span class="tile-ico">${icon(ic)}</span><span>${name}</span>${badge ? `<em class="badge">${badge}</em>` : ''}</button>`).join('');
     if (html !== this.cache.titleTiles) { $('title-grid').innerHTML = html; this.cache.titleTiles = html; }
     $('title-grid').classList.toggle('dense', tiles.length >= 9);
     document.querySelector('.title-wrap').classList.toggle('dense', tiles.length > 6 || $('title-stats').children.length > 3);
@@ -333,8 +356,17 @@ export class UI {
     if (r.route) rows.push(['航路', ROUTE_MAP[r.route].name]);
     if (r.chal) { const c = CHAL_MAP[r.chal]; rows.push(['試練', `${c.name} (目標 深度${chalGoal(c, g.meta.chal[r.chal] || 0)})`]); }
     for (let k = 1; k <= 5; k++) if (g.layerUnlocked(k)) rows.push([`${LAYERS[k].name}で得られる${LAYERS[k].ps}P`, g.canPrestige(k) ? '+' + fmt(g.pending(k)) : `深度${LAYERS[k].T}で解放`]);
+    const m = g.meta;
+    if (r.area && AREA_MAP[r.area] && sysOn(m, 'map')) rows.push(['宙域', AREA_MAP[r.area].name + (r.dream && AREA_MAP[r.dream] ? ` (夢: ${AREA_MAP[r.dream].name})` : '')]);
+    if (r.pacts && r.pacts.length) rows.push(['契約の危険度', pactHeat(r.pacts)]);
+    if (sysOn(m, 'gear')) { let p = 0; const e = g.eqMap(); for (const k in e) if (e[k]) p += power(e[k]); rows.push(['装備の戦力', fmt(p)]); }
+    if (g.gearSets && g.gearSets.some((x) => x.t > 0)) rows.push(['装備セット', g.gearSets.filter((x) => x.t > 0).map((x) => `${x.n}つ`).join('・')]);
+    if (g.form && g.form.length) rows.push(['衛星の編成', `${g.form.length}機`]);
+    if (g.combos && g.combos.length) rows.push(['星辰の共鳴', g.combos.map((c) => c.name).join('・')]);
+    if (r.ev) rows.push(['特殊戦', `${{ rush: 'ボスラッシュ', inf: '無限ボスラッシュ', raid: 'レイド' }[r.ev.kind]} ${r.ev.wave + 1}戦目`]);
     rows.push(['撃破数', r.stats.kills.toLocaleString()], ['最大ダメージ', fmt(r.stats.maxHit)], ['最大コンボ', r.stats.maxCombo], ['経過時間', fmtTime(r.stats.time)]);
-    $('tab-stats').innerHTML = `<div class="stat-table">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
+    $('tab-stats').innerHTML = `<button class="btn ghost st-more">${icon('stats')}<span>詳しい能力・発動中の効果</span></button><div class="stat-table">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
+    $('tab-stats').querySelector('.st-more').addEventListener('click', () => { this.app.sound.ui(); this.showStatsDetail(); });
   }
 
   // ───────── 毎フレーム更新 ─────────
@@ -380,6 +412,7 @@ export class UI {
     if (Math.abs(off - (this.cache.rushOff ?? -1)) > 0.5) { $('rush-ring').style.strokeDashoffset = off; this.cache.rushOff = off; }
     const st = r.rushT > 0 ? 'active' : r.rush >= 100 ? 'ready' : '';
     if (st !== this.cache.rushSt) { rb.className = 'rush-btn ' + st; this.cache.rushSt = st; }
+    this.updateArtBar();
   }
 
   // ───────── 低頻度更新 (約8Hz) ─────────
@@ -406,6 +439,14 @@ export class UI {
     if (S.burnMax > 0 && r.burn > 0) status += `<span class="status burn">${icon('fire')}${Math.floor(r.burn)}</span>`;
     if (S.frostMax > 0 && r.frost > 0) status += `<span class="status frost">${icon('snow')}${Math.floor(r.frost)}/${S.frostMax}</span>`;
     if (S.thunderCharge && r.charge > 0) status += `<span class="status charge">${icon('bolt')}${r.charge}</span>`;
+    if (e && e.ab) {
+      if (e.ab.forms > 1) status += `<span class="status sp">${icon('awaken')}${e.form || 1}/${e.ab.forms}</span>`;
+      if (e.bar && !e.bar.zero) status += `<span class="status bar">${icon('shield')}${fmt(e.bar)}</span>`;
+      if (e.adds > 0) status += `<span class="status sp">${icon('skull')}眷属${e.adds}</span>`;
+      if (e.ab.mirror) status += `<span class="status sp">${icon('compare')}${e.mirPh ? '衛星耐性' : 'タップ耐性'}</span>`;
+      for (const k of ['regen', 'absorb', 'weak', 'critRes', 'tapRes', 'satRes', 'cap', 'haste', 'timeRes', 'pctRes']) if (e.ab[k]) status += `<span class="status ab">${{ regen: '再生', absorb: '吸収', weak: '弱点', critRes: '会心耐性', tapRes: 'タップ耐性', satRes: '衛星耐性', cap: '上限', haste: '加速', timeRes: '時間耐性', pctRes: '割合耐性' }[k]}${k === 'weak' || k === 'absorb' ? ':' + ({ fire: '焔', frost: '氷', thunder: '雷', tap: 'タップ', sat: '衛星', art: '技', all: '全' }[e.ab[k]] || '') : ''}</span>`;
+    }
+    if (r.sealT > 0) status += `<span class="status seal">${icon('lock')}封印 ${r.sealT.toFixed(0)}s</span>`;
     if (status !== this.cache.status) { $('status-row').innerHTML = status; this.cache.status = status; }
     // バフ
     let buffs = '';
@@ -413,6 +454,11 @@ export class UI {
     if (r.blessT > 0) buffs += `<div class="buff bless">${icon('star')}祝福 ×5 ${r.blessT.toFixed(0)}s</div>`;
     if (r.route) buffs += `<div class="buff route">${icon(ROUTE_MAP[r.route].icon)}${ROUTE_MAP[r.route].name}</div>`;
     if (r.chal) { const c = CHAL_MAP[r.chal]; buffs += `<div class="buff chal">${icon(c.icon)}${c.name} 目標${chalGoal(c, g.meta.chal[r.chal] || 0)}</div>`; }
+    const tb = (t, ic, cls, label) => (r[t] > 0 ? `<div class="buff ${cls}">${icon(ic)}${label} ${r[t].toFixed(0)}s</div>` : '');
+    buffs += tb('focusT', 'crit', 'v3', '会心の極意') + tb('weakT', 'target', 'v3', '弱点看破') + tb('genT', 'genesis', 'v3', '創世の光') + tb('mirrorT', 'compare', 'v3', '鏡像')
+      + tb('spiritT', 'sparkle', 'v3', '星霊') + tb('eclT', 'eye', 'v3', '日蝕') + tb('odT', 'engine', 'v3', '過負荷') + tb('timeStopT', 'hourglass', 'v3', '時間停止');
+    if (r.shield) buffs += `<div class="buff v3">${icon('shield')}光の盾</div>`;
+    if (S.runLimit && !r.ev) buffs += `<div class="buff chal">${icon('clock')}残り ${fmtTime(Math.max(0, S.runLimit - r.stats.time))}</div>`;
     if (buffs !== this.cache.buffs) { $('buffs').innerHTML = buffs; this.cache.buffs = buffs; }
     $('btn-boss').hidden = !r.farming;
     this.updateUpgrades();
@@ -429,8 +475,10 @@ export class UI {
   // ───────── 敵/深度表示 ─────────
   onSpawn(e) {
     const name = $('enemy-name');
-    name.textContent = (e.type === 'elite' ? '【強敵】' : e.type === 'boss' ? '【BOSS】' : '') + e.name;
-    name.className = 'enemy-name ' + e.type;
+    const kind = e.sp && BOSS_KINDS[e.kind] ? BOSS_KINDS[e.kind] : null;
+    name.textContent = (kind ? `【${kind.name}】` : e.ev === 'raid' ? '【レイド】' : e.type === 'elite' ? '【強敵】' : e.type === 'boss' ? '【BOSS】' : '') + e.name;
+    name.className = 'enemy-name ' + e.type + (kind || e.ev ? ' sp' : '');
+    name.style.setProperty('--kc', kind ? kind.color : e.ev === 'raid' ? '#ff5a6e' : '');
     $('enemy-ui').querySelector('.hpbar').className = 'hpbar ' + e.type;
     this.cache.enemy = e;
     this.hpShown = -1;
@@ -444,8 +492,8 @@ export class UI {
   updateDepth() {
     const g = this.g, r = g.run;
     if (!r) return;
-    const z = zoneOf(r.depth);
-    $('zone-name').textContent = z.name;
+    const z = g.zoneAt(r.depth);
+    $('zone-name').textContent = r.ev ? `${{ rush: 'ボスラッシュ', inf: '無限ボスラッシュ', raid: 'レイド' }[r.ev.kind]} ・ 第${r.ev.wave + 1}戦` : z.name;
     $('depth').textContent = r.depth;
     const pips = $('pips');
     let html = '';
@@ -712,7 +760,7 @@ export class UI {
     let selected = null;
     let lockUntil = performance.now() + 550;
     const wrap = h('<div class="cards"></div>');
-    const nz = zoneOf(g.run.depth);
+    const nz = g.zoneAt(g.run.depth);
     const m = this.modal({
       head: `<div class="choose-head"><span class="src">次のゾーン: ${nz.name}</span><h2>航路を選択</h2><p>選んだ航路の効果は次のボスを倒すまで続きます</p></div>`,
       body: wrap, closable: false,
@@ -751,6 +799,7 @@ export class UI {
       <div class="run-info"><div><small>深度</small><b>${r.maxDepth}</b></div><div><small>撃破数</small><b>${r.stats.kills}</b></div><div><small>経過</small><b>${fmtTime(r.stats.time)}</b></div></div>
       <div class="menu-list">
         <button class="btn primary" data-a="resume">${icon('play')}<span>再開する</span></button>
+        ${this.menuGrid()}
         ${g.meta.best >= 60 || g.layerUnlocked(1) ? `<button class="btn" data-a="hub">${icon('rebirth')}<span>輪廻 (階層リセット・スキル)</span></button>` : ''}
         <button class="btn" data-a="settings">${icon('settings')}<span>設定</span></button>
         <button class="btn" data-a="help">${icon('info')}<span>遊び方</span></button>
@@ -765,11 +814,31 @@ export class UI {
       else if (a === 'settings') this.showSettings();
       else if (a === 'help') this.showHelp();
       else if (a === 'hub') this.showHub();
+      else if (a === 'gear') this.showGear();
+      else if (a === 'sats') this.showSats();
+      else if (a === 'arts') this.showArts();
+      else if (a === 'arena') this.showArena();
+      else if (a === 'lab') this.showLab();
+      else if (a === 'detail') this.showStatsDetail();
       else if (a === 'title') { m.close(); this.app.toTitle(); }
       else if (a === 'retire') {
         if (await this.confirm(`ランを終了して帰還しますか？<br>星核 <b>+${fmt(reward)}</b> を獲得します。`, '帰還する')) { m.close(); this.app.retire(); }
       }
     }));
+  }
+
+  /** ラン中メニューの v3 機能ボタン */
+  menuGrid() {
+    const m = this.g.meta;
+    const b = [
+      sysOn(m, 'gear') ? ['gear', 'weapon', '装備'] : null,
+      sysOn(m, 'sats') ? ['sats', 'sat', '衛星'] : null,
+      sysOn(m, 'arts') ? ['arts', 'sparkle', '必殺技'] : null,
+      sysOn(m, 'arena') ? ['arena', 'skull', '特殊戦'] : null,
+      sysOn(m, 'lab') ? ['lab', 'lab', '研究所'] : null,
+      ['detail', 'stats', '詳しい能力'],
+    ].filter(Boolean);
+    return `<div class="menu-grid">${b.map(([a, ic, t]) => `<button class="tile" data-a="${a}"><span class="tile-ico">${icon(ic)}</span><span>${t}</span></button>`).join('')}</div>`;
   }
 
   // ───────── 遊び方 ─────────
@@ -820,6 +889,7 @@ export class UI {
         <div class="rg-item"><small>最高会心</small><b>${s.maxTier ? TIER_NAMES[Math.min(s.maxTier, TIER_NAMES.length - 1)] : '—'}</b></div>
         <div class="rg-item"><small>星紋</small><b>${Object.keys(s.cards).length}種</b></div>
       </div>
+      ${this.runEndV3(s)}
       ${s.metaBought ? `<div class="unlock-note auto">自動星図: 星図を${s.metaBought}回強化しました</div>` : ''}
       ${unlocked.length ? `<div class="unlock-note">新たな核が解放されました: ${unlocked.map((c) => c.name).join('、')}</div>` : ''}
       ${ready.length ? `<button class="layer-ready" data-k="${ready[0]}" style="--lc:${LAYERS[ready[0]].color};--lc2:${LAYERS[ready[0]].color2}">${icon(LAYERS[ready[0]].icon)}<span><b>${LAYERS[ready[0]].name}</b>できます<small>+${fmt(g.pending(ready[0]))} ${LAYERS[ready[0]].pt}</small></span>${icon('back', 'flip')}</button>` : ''}
@@ -891,27 +961,6 @@ export class UI {
     this.modal({ cls: 'full', title: '核の選択', sub: '核ごとに初期の星紋と出現しやすい属性が異なります', body, closeBtn: true, onClose: () => this.updateTitle() });
   }
 
-  // ───────── 実績 ─────────
-  showAch() {
-    const m = this.g.meta;
-    const done = ACHIEVEMENTS.filter((a) => m.ach[a.id]).length;
-    const body = `<div class="ach-sum">${done} / ${ACHIEVEMENTS.length} 達成</div>` + ACHIEVEMENTS.map((a) => `<div class="ach ${m.ach[a.id] ? 'done' : ''}">
-      <span class="a-ico">${icon(m.ach[a.id] ? 'trophy' : 'lock')}</span>
-      <div><div class="a-name">${a.name}</div><div class="a-desc">${a.desc}</div></div>
-      <span class="a-rw">${m.ach[a.id] ? '達成' : '星核+' + fmt(a.reward)}</span></div>`).join('')
-      + `<div class="sec-title" style="margin-top:14px">生涯記録</div><div class="stat-table">${[
-        ['総撃破数', m.life.kills.toLocaleString()], ['総タップ数', m.life.taps.toLocaleString()], ['ボス撃破', m.life.bossKills],
-        ['最大ダメージ', fmt(m.life.maxHit)], ['最大コンボ', m.life.maxCombo], ['ラン回数', m.life.runs],
-        ['流れ星', m.life.stars], ['獲得星核累計', fmt(m.life.coresEarned)], ['総プレイ時間', fmtTime(m.life.playTime)],
-        ['最高会心', m.life.maxTier ? TIER_NAMES[Math.min(m.life.maxTier, TIER_NAMES.length - 1)] : '—'],
-        ['星紋の進化 / 覚醒 / 融合', `${m.life.evo} / ${m.life.awaken} / ${m.life.fusion}`],
-        ['自動周回', m.life.autoRuns || 0],
-        ...[1, 2, 3, 4, 5].filter((k) => m.life.pc[k] > 0).map((k) => [`${LAYERS[k].name}回数 (累計)`, m.life.pc[k].toLocaleString()]),
-        ...(m.universe > 0 ? [['宇宙', `第${m.universe + 1}宇宙`]] : []),
-      ].map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
-    this.modal({ cls: 'full', title: '実績', body, closeBtn: true });
-  }
-
   // ───────── 設定 ─────────
   showSettings() {
     const app = this.app, s = app.settings;
@@ -924,13 +973,15 @@ export class UI {
       <div class="set-group"><h4>操作・表示</h4>${tg('haptic', '振動', '対応端末のみ')}${tg('shake', '画面の揺れ')}${tg('autoRush', 'ラッシュ自動発動', 'ゲージ満タンで自動的に発動')}
         ${seg('dmg', 'ダメージ表示', [['all', '全て'], ['major', '主要'], ['none', 'なし']])}
         ${seg('notation', '数値表記', [['jp', '万・億'], ['sci', '指数']])}
-        ${seg('quality', '画質', [['high', '高'], ['low', '省電力']])}</div>
+        ${seg('quality', '画質', [['high', '高'], ['low', '省電力']])}
+        ${seg('fx', '演出の量', [['high', '多い'], ['mid', '普通'], ['low', '少ない']])}
+        ${tg('prep', '出撃準備の画面', '出撃前に宙域・契約・装備を確認する')}</div>
       <div class="set-group"><h4>データ</h4>
         <div class="set-row"><label>セーブデータの書き出し<small>引き継ぎ・バックアップ用</small></label><button class="btn ghost" data-a="export">書き出し</button></div>
         <div class="set-row"><label>セーブデータの読み込み</label><button class="btn ghost" data-a="import">読み込み</button></div>
         <div class="set-row"><label>データを初期化<small>全ての進行状況が消えます</small></label><button class="btn ghost" data-a="wipe" style="color:#ff8aa0;border-color:rgba(255,84,112,.4)">初期化</button></div>
       </div>
-      <p class="credits">LUMINA BREAK v2.0<br>セーブは自動でこの端末に保存されます。<br>ホーム画面に追加するとアプリのように遊べます。</p>`;
+      <p class="credits">LUMINA BREAK v3.0<br>セーブは自動でこの端末に保存されます。<br>ホーム画面に追加するとアプリのように遊べます。</p>`;
     body.querySelectorAll('.toggle').forEach((b) => b.addEventListener('click', () => {
       const k = b.dataset.k; s[k] = !s[k]; b.classList.toggle('on', s[k]); app.applySettings(); app.sound.ui();
     }));
@@ -974,4 +1025,4 @@ export class UI {
 }
 
 // 輪廻・スキルボード・図鑑などの画面 (ui-layers.js)
-Object.assign(UI.prototype, LayerUI, ConstelUI);
+Object.assign(UI.prototype, LayerUI, ConstelUI, GearUI, SatUI, WorldUI, RecordUI);

@@ -11,6 +11,7 @@ export function defaultSettings() {
   return {
     sfx: true, bgm: true, sfxVol: 0.8, bgmVol: 0.5,
     haptic: true, shake: true, dmg: 'all', notation: 'jp', quality: 'high', autoRush: false, buyMode: 1,
+    fx: 'high', prep: true, gearSort: 'pow',
   };
 }
 

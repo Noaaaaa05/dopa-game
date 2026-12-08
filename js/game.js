@@ -14,6 +14,8 @@ import {
 import { weightedPick } from './util.js';
 import { SPB_MAP } from './world.js';
 import { sysOn } from './unlock.js';
+import { FORGE } from './forge.js';
+import { labLv } from './lab.js';
 import { STARMAP, SM_MAP, smCost, smCanLevel } from './constel.js';
 import { V3, v3MetaDefaults, v3LifeDefaults, ensureRunV3 } from './v3game.js';
 import { installFeats } from './feats.js';
@@ -1283,6 +1285,8 @@ export class Game {
       area: r.area, heat: r.heat || 0, pacts: [...(r.pacts || [])], gear: r.stats.gear || 0, rare: r.stats.rare ?? -1, mats: { ...(r.stats.mats || {}) },
     };
     this.run = null;
+    // 自動周回の停止条件: 記録を更新した
+    if (reason === 'auto' && summary.newBest && m.stop.rec && labLv(m, 'au_stop') && m.auto.run) { m.auto.run = false; summary.stopped = true; this.emit('autoStop', { why: '記録を更新' }); }
     let metaBought = 0;
     if (this.P.auto.meta && m.auto.meta) metaBought = this.autoSpendMeta();
     summary.metaBought = metaBought;
@@ -1447,7 +1451,7 @@ export class Game {
       }
       if (P.auto.run && A.run && !r.queue.length && !r.ev && r.stats.time - r.lastProgT > (A.stall || 40) && (r.farming || r.stats.time - r.lastProgT > (A.stall || 40) * 2)) {
         this.endRun('auto');
-        this.autoRestart = true;
+        this.autoRestart = !!A.run; // 停止条件で止まったときは再出撃しない
       }
     }
     this._metaAutoT += t;
@@ -1526,4 +1530,4 @@ export class Game {
   }
 }
 
-Object.assign(Game.prototype, V3);
+Object.assign(Game.prototype, V3, FORGE);

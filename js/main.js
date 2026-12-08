@@ -7,6 +7,11 @@ import * as Save from './save.js';
 import { setNotation, fmt } from './util.js';
 import { zoneOf, TAGS, SYNERGY, UPGRADE_MAP, CORE_MAP, ROUTE_MAP, SETS } from './data.js';
 import { LAYERS, CHAL_MAP } from './layers.js';
+import { AREA_MAP, BOSS_KINDS, RAID_MAP } from './world.js';
+import { GEAR_MAP, GRAR, MATS, itemName } from './gear.js';
+import { SAT_MAP, ART_MAP } from './sats.js';
+import { RES_MAP } from './lab.js';
+import { SYS, newlyUnlocked } from './unlock.js';
 
 class App {
   constructor() {
@@ -76,6 +81,7 @@ class App {
     this.sound.applyVolumes();
     this.renderer.shakeOn = s.shake;
     this.renderer.dmgMode = s.dmg;
+    this.renderer.fxLevel = s.fx || 'high';
     if (this.renderer.quality !== s.quality) { this.renderer.quality = s.quality; this.renderer.resize(); }
     setNotation(s.notation);
     this.game.autoRush = s.autoRush;
@@ -98,6 +104,13 @@ class App {
     this.ui.showScreen('scr-title');
     this.ui.updateTitle();
     this.sound.setMode('normal');
+    setTimeout(() => this.checkSysIntro(), boot ? 900 : 350);
+  }
+  /** 新しく解放された機能の案内 (タイトル画面で、他の画面が開いていない時) */
+  checkSysIntro() {
+    if (this.screen !== 'title' || this.ui.modals.length) return;
+    const ids = newlyUnlocked(this.game.meta);
+    if (ids.length) this.ui.sysIntro(ids);
   }
   startOrContinue() {
     if (this.pendingRun) {
@@ -107,7 +120,8 @@ class App {
       this.showGame();
       const away = (Date.now() - (this.savedAt || Date.now())) / 1000;
       if (away > 60) this.ui.showOffline(this.game.applyOffline(away, { furnace: false }), away);
-    } else this.newRun();
+    } else if (this.ui.prepOn()) this.ui.showPrep();
+    else this.newRun();
   }
   newRun(opts = {}) {
     if (!opts.quiet) this.ui.closeAll();
@@ -139,7 +153,7 @@ class App {
     this.ui.showScreen('scr-game');
     this.renderer.clearFx();
     this.renderer.resize();
-    this.renderer.setZone(zoneOf(r.depth));
+    this.renderer.setZone(g.zoneAt(r.depth));
     this.renderer.setCore(r.core);
     this.renderer.onSpawn(r.enemy);
     this.ui.cache = {};
@@ -148,6 +162,7 @@ class App {
     this.ui.updateUpgrades(true);
     this.ui.renderCards();
     this.ui.setTab(this.ui.tab);
+    this.ui.buildArtBar();
     this.ui.slow();
     this.sound.setMode(r.enemy.type === 'boss' ? 'boss' : 'normal');
     if (r.depth === 1 && r.stats.taps === 0) {
@@ -335,9 +350,10 @@ class App {
       this.save();
     });
     g.on('skill', () => { if (this.screen === 'title') ui.updateTitle(); });
+    this.bindGameV3();
     g.on('runEnd', (s) => {
       this.pendingRun = null;
-      if (s.reason === 'auto' || this.quietEnd) {
+      if ((s.reason === 'auto' && !s.stopped) || this.quietEnd) {
         // 自動周回・試練開始時: リザルトを出さずに続行
         this.renderer.clearFx();
         ui.closeAll();
@@ -355,6 +371,104 @@ class App {
       snd.setMode('normal');
       setTimeout(() => ui.showRunEnd(s), 60);
     });
+  }
+
+  // ───────── v3 のイベント (装備・衛星・必殺技・特殊ボス・特殊戦・宙域・研究) ─────────
+  bindGameV3() {
+    const g = this.game, R = () => this.renderer, ui = this.ui, snd = this.sound;
+    const inGame = () => this.screen === 'game' && g.run;
+    let lastAbs = 0, lastInv = 0, lastMir = 0, gearToastT = 0;
+    g.on('satShot', (d) => { if (inGame()) R().onSatShot(d); });
+    g.on('gear', ({ it, isNew, salvaged, src }) => {
+      const Rr = GRAR[it.r];
+      if (salvaged) return;
+      if (inGame() && Rr.i >= 2) R().gearDrop(it.r);
+      if (Rr.i >= 4 || src === 'hidden') { snd.rareGet(Math.min(7, Rr.i + 2)); ui.banner(itemName(it), `${Rr.name}の装備${isNew ? ' ・ 初発見' : ''}`, 'gold', 2200); }
+      else if (Rr.i >= 2 || isNew) { snd.rareGet(4); ui.toast(itemName(it), `${Rr.name}の装備を入手${isNew ? ' ・ 図鑑に登録' : ''}`, 'weapon', 'info', 1800); }
+      else if (performance.now() - gearToastT > 4000) { gearToastT = performance.now(); ui.toast(itemName(it), `${Rr.name}の装備を入手`, 'weapon', 'info', 1300); }
+      if (g.meta.gear.got === 0) { g.meta.gear.got = 1; setTimeout(() => ui.hint('gear', '装備を拾った！ メニューやタイトルの「装備」から身につけよう', document.getElementById('btn-menu'), 'down', 6000), 1200); }
+    });
+    g.on('invFull', () => { if (performance.now() - lastInv > 60000) { lastInv = performance.now(); ui.toast('所持品がいっぱい', '弱い装備から自動で分解しました', 'trash', 'info', 2200); } });
+    g.on('sat', ({ id, isNew }) => {
+      const s = SAT_MAP[id];
+      if (!s) return;
+      if (isNew) { snd.rareGet(5); ui.banner(s.name, '新しい衛星', 'gold', 1800); } else ui.toast(s.name, '衛星の欠片 +1', 'sat', 'info', 1400);
+    });
+    g.on('artGet', ({ id }) => { const a = ART_MAP[id]; if (!a) return; snd.rareGet(5); ui.banner(a.name, '必殺技を習得', 'gold', 1800); ui.buildArtBar(); });
+    g.on('art', ({ id, auto }) => {
+      if (!inGame()) return;
+      R().onArt(id);
+      if (!auto) snd.skill(true);
+      const a = ART_MAP[id];
+      if (a && (!auto || this.settings.fx === 'high')) ui.banner(a.name, '', 'syn', 900);
+      ui.updateArtBar();
+    });
+    g.on('artsChange', () => ui.buildArtBar());
+    g.on('formChange', () => ui.slow());
+    g.on('gearChange', () => { if (g.run) { ui.updateUpgrades(true); ui.slow(); } });
+    g.on('spKill', ({ b, first, time, rew }) => {
+      const K = BOSS_KINDS[b.kind];
+      snd.achieve();
+      const mats = Object.entries(rew || {}).filter(([k, v]) => MATS[k] && v > 0).map(([k, v]) => `${MATS[k].name}+${v}`).join(' ・ ');
+      setTimeout(() => ui.toast(`${K ? K.name : '特殊ボス'}撃破${first ? ' (初)' : ''}`, `${b.name} ・ ${time.toFixed(1)}秒${mats ? ' ・ ' + mats : ''}`, 'skull', 'ach', 3200), 600);
+    });
+    g.on('areaClear', ({ a, first, rew }) => {
+      snd.achieve();
+      const parts = Object.entries(rew || {}).filter(([k, v]) => MATS[k] && v > 0).map(([k, v]) => `${MATS[k].name}+${v}`);
+      if (rew && rew.sat && SAT_MAP[rew.sat]) parts.push(`衛星「${SAT_MAP[rew.sat].name}」`);
+      if (rew && rew.art && ART_MAP[rew.art]) parts.push(`必殺技「${ART_MAP[rew.art].name}」`);
+      ui.banner(`${a.name} 踏破!`, first ? '初踏破の報酬を獲得' : '再踏破の報酬を獲得', 'gold', 2400);
+      setTimeout(() => ui.toast(`${a.name} 踏破`, parts.join(' ・ ') || '報酬を獲得', a.icon, 'ach', 3600), 800);
+      this.save();
+    });
+    g.on('evStart', ({ kind, id }) => {
+      const name = kind === 'raid' ? (RAID_MAP[id] ? RAID_MAP[id].name : 'レイド') : kind === 'rush' ? 'ボスラッシュ' : '無限ボスラッシュ';
+      ui.banner(name, kind === 'raid' ? '90秒で3つの形態を削れ' : 'ボスが連続で現れる', 'warn', 2000);
+      ui.updateDepth();
+    });
+    g.on('evWave', ({ wave }) => { ui.updateDepth(); if (wave % 5 === 0) ui.toast(`${wave}戦 突破`, '', 'skull', 'info', 1200); });
+    g.on('evEnd', ({ kind, win, wave, rew }) => {
+      const name = kind === 'raid' ? 'レイド' : kind === 'rush' ? 'ボスラッシュ' : '無限ボスラッシュ';
+      const mats = Object.entries(rew || {}).filter(([k, v]) => MATS[k] && v > 0).map(([k, v]) => `<span style="color:${MATS[k].color}">${MATS[k].name} +${fmt(v)}</span>`);
+      if (rew && rew.gear) mats.push(`<span style="color:${GRAR[rew.gear.r].color}">${itemName(rew.gear)}</span>`);
+      if (rew && rew.sat && SAT_MAP[rew.sat]) mats.push(`衛星「${SAT_MAP[rew.sat].name}」`);
+      (win ? snd.achieve : snd.fail).call(snd);
+      ui.updateDepth(); ui.updateLives();
+      const release = ui.holdPause();
+      ui.modal({ cls: 'center', title: win ? `${name} 制覇!` : `${name} 終了`, sub: kind === 'raid' ? `削った割合 ${Math.round((rew.p || 0) * 100)}%` : `${wave}戦 突破`,
+        body: `<div class="ev-rew">${mats.length ? mats.join('') : '<span>報酬なし</span>'}</div><p class="gd-note">元の深度に戻ります</p>`,
+        foot: [{ text: '続ける', cls: 'primary', close: true }], onClose: release });
+      this.save();
+    });
+    g.on('form', ({ form }) => { if (!inGame()) return; R().onForm(); snd.warning(); ui.banner('形態変化', `第${form}形態`, 'warn', 1500); });
+    g.on('barrier', ({ broken }) => { if (!inGame()) return; if (broken) { R().onBarrierBreak(); snd.shatter(); ui.banner('障壁破壊', '', 'gold', 900); } else ui.toast('障壁が復活した', '超会心以上か「次元斬」で貫ける', 'shield', 'info', 1400); });
+    g.on('absorb', ({ el }) => { if (!inGame() || performance.now() - lastAbs < 6000) return; lastAbs = performance.now(); ui.toast('ダメージを吸収された', `${{ fire: '焔', frost: '氷', thunder: '雷' }[el] || el}の攻撃が回復に変わる`, 'eye', 'info', 1600); });
+    g.on('addKill', ({ left }) => { if (inGame() && left === 0) ui.banner('眷属を全滅', 'ボスへのダメージが元に戻った', 'gold', 1200); });
+    g.on('seal', () => { if (!inGame()) return; ui.banner('封印', '必殺技が6秒間使えない', 'fail', 1300); ui.updateArtBar(); });
+    g.on('mirror', ({ ph }) => { if (!inGame() || performance.now() - lastMir < 7000) return; lastMir = performance.now(); ui.toast('鏡写し', ph ? '今は衛星に耐性 (タップで攻めろ)' : '今はタップに耐性 (衛星で攻めろ)', 'compare', 'info', 1600); });
+    g.on('dream', ({ id }) => { const a = AREA_MAP[id]; if (a && inGame()) ui.toast(`夢の法則: ${a.name}`, a.rd, 'star', 'info', 2600); });
+    g.on('dreamShift', () => { if (inGame()) ui.toast('夢が揺らぐ', 'ボスの性質が変わった', 'star', 'info', 1200); });
+    g.on('hidden', ({ kind, id }) => {
+      snd.rareGet(7);
+      const name = kind === 'gear' ? (GEAR_MAP[id] ? GEAR_MAP[id].name : '') : kind === 'sat' ? (SAT_MAP[id] ? SAT_MAP[id].name : '') : kind === 'art' ? (ART_MAP[id] ? ART_MAP[id].name : '') : kind === 'combo' ? '星辰の共鳴' : '';
+      ui.banner('隠し要素 発見', name, 'gold', 2600);
+      this.save();
+    });
+    g.on('labDone', ({ ids }) => { snd.achieve(); ui.toast('研究完了', ids.map((id) => (RES_MAP[id] ? RES_MAP[id].name : id)).join('・'), 'lab', 'ach', 2600); if (this.screen === 'title') ui.updateTitle(); });
+    g.on('autoStop', ({ why }) => ui.toast('自動周回を停止', why, 'auto', 'info', 3000));
+    g.on('timeUp', () => ui.banner('時間切れ', 'ランの制限時間に達した', 'fail', 1800));
+    g.on('guard', () => { if (inGame()) ui.banner('守護', 'ライフの損失を防いだ', 'gold', 1300); });
+    // 機能の解放 (ラン中は軽く知らせ、詳しい紹介はタイトルで)
+    this.sysToasted = {};
+  }
+  checkSysToast() {
+    const ids = newlyUnlocked(this.game.meta);
+    for (const id of ids) {
+      if (this.sysToasted[id]) continue;
+      this.sysToasted[id] = true;
+      this.sound.unlockFx();
+      this.ui.toast(`新機能「${SYS[id].name}」解放`, this.screen === 'game' ? 'メニューから開ける・帰還後に紹介' : '', SYS[id].icon, 'core', 3600);
+    }
   }
 
   // ───────── ループ ─────────
@@ -377,6 +491,8 @@ class App {
       if (this.game.run) this.ui.frame(dt);
       this.slowAcc += dt;
       if (this.slowAcc > 0.12) { this.slowAcc = 0; if (this.game.run) this.ui.slow(); }
+      this.sysAcc = (this.sysAcc || 0) + dt;
+      if (this.sysAcc > 2) { this.sysAcc = 0; this.checkSysToast(); }
       this.saveAcc += dt;
       if (this.saveAcc > 5) { this.saveAcc = 0; this.save(); }
     } else if (this.screen === 'title') {

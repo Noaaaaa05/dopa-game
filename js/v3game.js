@@ -5,7 +5,7 @@ import { N, ZERO } from './big.js';
 import { zoneOf, SYNERGY, TAG_ORDER } from './data.js';
 import { LAYERS } from './layers.js';
 import {
-  GEAR_MAP, GRAR, GR_ORDER, INV_CAP, MATS, AREA_MAT, makeItem, applyGear, itemScore, salvageValue, rollRarity, SLOTS, equipped, BASES,
+  GEAR_MAP, GRAR, GR_ORDER, INV_CAP, MATS, AREA_MAT, makeItem, applyGear, itemScore, salvageValue, rollRarity, SLOTS, equipped, BASES, isCursed,
 } from './gear.js';
 import { SAT_MAP, SATS, satK, satP, satSlotCount, ART_MAP, artPow, artCd, artSlotCount, satMaxLv, satLvCost } from './sats.js';
 import { AREA_MAP, AREAS, AREA_FIRST, DREAM_RULES, SPB, SPB_MAP, RAID_MAP, PACT_MAP, pactHeat, pactReward, areaZone, areaHpLog, areaUnlocked } from './world.js';
@@ -478,7 +478,7 @@ export const V3 = {
     }
     g.inv.push(it);
     let equippedNow = false;
-    if (labLv(m, 'au_equip') && A.equip) {
+    if (labLv(m, 'au_equip') && A.equip && !isCursed(it)) {
       const cur = equipped(m, b.slot);
       if (!cur || itemScore(it) > itemScore(cur) * 1.001) { g.eq[b.slot] = it.u; equippedNow = true; this.refreshGear(); }
     }
@@ -676,7 +676,10 @@ export const V3 = {
     if (!this.canEvent() || (m.arena.keys || 0) < 1) return false;
     if (kind === 'raid' && (!sysOn(m, 'raid') || !RAID_MAP[id])) return false;
     m.arena.keys--;
-    r.ev = { kind, id, wave: 0, ret: { depth: r.depth, kills: r.kills, farming: r.farming }, t: 0, dmg: ZERO };
+    // 報酬は「今のランがどれだけ深いか」で目減りする (出撃直後の浅い深度で挑んでも旨味が少ない)
+    const top = Math.max(10, r.maxDepth);
+    const f = Math.max(0.25, Math.min(1, top / Math.max(30, 0.6 * m.best)));
+    r.ev = { kind, id, wave: 0, ret: { depth: r.depth, kills: r.kills, farming: r.farming }, t: 0, dmg: ZERO, f };
     this.spawnEvent();
     this.emit('evStart', { kind, id });
     return true;
@@ -732,14 +735,15 @@ export const V3 = {
     if (!ev) return;
     const rew = {};
     const e = r.enemy;
+    const f = ev.f || 1;
     if (ev.kind === 'raid') {
       const def = RAID_MAP[ev.id];
       const lv = m.arena.raid[ev.id] || 0;
       const forms = (e && e.ab && e.ab.forms) || 3;
       const p = win ? 1 : e ? Math.max(0, Math.min(1, ((e.form || 1) - 1 + (1 - 10 ** (e.hp.l - e.maxHp.l))) / forms)) : 0;
       rew.p = p;
-      rew.scale = this.addMat('scale', Math.floor(p * 12 * (1 + 0.3 * lv)), false);
-      rew.prism = this.addMat('prism', Math.floor(p * 25), false);
+      rew.scale = this.addMat('scale', Math.floor(p * 12 * (1 + 0.3 * lv) * f), false);
+      rew.prism = this.addMat('prism', Math.floor(p * 25 * f), false);
       if (p >= 0.5) rew.awk = this.addMat('awk', 1 + Math.floor(lv / 3), false);
       if (win) {
         m.arena.raid[ev.id] = lv + 1;
@@ -752,10 +756,10 @@ export const V3 = {
       void def;
     } else {
       const w = ev.wave;
-      rew.dust = this.addMat('dust', 15 * w * (w + 1) / 2, false);
-      rew.prism = this.addMat('prism', Math.floor(w * (w + 1) / 4), false);
+      rew.dust = this.addMat('dust', 15 * w * (w + 1) / 2 * f, false);
+      rew.prism = this.addMat('prism', Math.floor(w * (w + 1) / 4 * f), false);
       if (ev.kind === 'rush') {
-        if (win) { rew.awk = this.addMat('awk', 2, false); m.life.rushClear = (m.life.rushClear || 0) + 1; rew.gear = this.dropGear('sp'); }
+        if (win) { rew.awk = this.addMat('awk', f >= 0.5 ? 2 : 1, false); m.life.rushClear = (m.life.rushClear || 0) + 1; rew.gear = this.dropGear('sp'); }
         m.arena.rushBest = Math.max(m.arena.rushBest || 0, w);
       } else {
         rew.awk = this.addMat('awk', Math.floor(w / 10), false);
