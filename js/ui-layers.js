@@ -154,13 +154,14 @@ export const LayerUI = {
       </div>
       ${(m.life.pc[k] || 0) === 0 ? `<p class="pc-first">${L.desc}</p>` : ''}
     </div>`;
-    this.modal({
+    const api = this.modal({
       cls: 'center pc-modal', title: `${L.name}しますか？`, body,
       foot: [
         { text: 'やめる', close: true },
         { text: `${L.name}する`, cls: 'lh-go', icon: L.icon, close: true, fn: () => this.doPrestige(k) },
       ],
     });
+    api.el.querySelector('.sheet').setAttribute('style', lvars(k));
   },
   doPrestige(k) {
     const g = this.g;
@@ -429,7 +430,7 @@ export const LayerUI = {
     const release = this.holdPause();
     const body = h(`<div class="fu" style="${lvars(4)}"></div>`);
     let timer = 0;
-    const api = this.modal({ cls: 'full', head: `<h2>次元炉</h2><p>時間とともに次元エネルギーを生み出す (放置中も稼働)。エネルギーで3つの炉を強化する。</p><div class="meta-bank fu-bank" style="color:${LAYERS[4].color}">${icon('furnace')}<span class="fu-e"></span><small class="fu-r"></small></div>`, body, closeBtn: true, onClose: () => { clearInterval(timer); release(); } });
+    const api = this.modal({ cls: 'full', head: `<h2>次元炉</h2><p>時間とともに次元エネルギーを生み出す (放置中も稼働)。エネルギーで3つの炉を強化する。</p><div class="meta-bank fu-bank" style="color:${LAYERS[4].color};--lc:${LAYERS[4].color}">${icon('furnace')}<span class="fu-e"></span><small class="fu-r"></small></div>`, body, closeBtn: true, onClose: () => { clearInterval(timer); release(); } });
     const P = () => g.P;
     const rows = FURNACES.map((F, i) => {
       const row = h(`<div class="fu-row" style="--fc:${F.color}"><span class="fu-ico">${icon(F.icon)}</span><div><div class="fu-name">${F.name}<small></small></div><div class="fu-d"></div></div><button class="m-buy"><small>強化</small><span></span></button></div>`);
@@ -464,7 +465,7 @@ export const LayerUI = {
     const g = this.g, m = g.meta;
     const release = this.holdPause();
     const body = h(`<div class="fu" style="${lvars(5)}"></div>`);
-    const api = this.modal({ cls: 'full', head: `<h2>創世の律</h2><p>創世ポイントで強化する、上限のない永続の法則。</p><div class="meta-bank" style="color:${LAYERS[5].color}">${icon('genesis')}<span class="lw-p"></span></div><p class="lw-u"></p>`, body, closeBtn: true, onClose: release });
+    const api = this.modal({ cls: 'full', head: `<h2>創世の律</h2><p>創世ポイントで強化する、上限のない永続の法則。</p><div class="meta-bank fu-bank" style="color:${LAYERS[5].color};--lc:${LAYERS[5].color}">${icon('genesis')}<span class="lw-p"></span></div><p class="lw-u"></p>`, body, closeBtn: true, onClose: release });
     const rows = LAWS.map((l) => {
       const row = h(`<div class="fu-row" style="--fc:${LAYERS[5].color2}"><span class="fu-ico">${icon(l.icon)}</span><div><div class="fu-name">${l.name}<small></small></div><div class="fu-d"></div></div><button class="m-buy"><small>強化</small><span></span></button></div>`);
       body.appendChild(row);
@@ -506,7 +507,7 @@ export const LayerUI = {
     let lay = '';
     for (let k = 1; k <= 5; k++) if (P.auto['p' + k]) {
       lay += `<div class="set-row"><label>自動${LAYERS[k].name}<small>獲得量が条件を満たしたら実行</small></label><button class="toggle ${A.pOn[k] ? 'on' : ''}" data-p="${k}"></button></div>`;
-      lay += `<div class="set-row"><label>条件</label><div class="seg" data-pr="${k}">${RATIOS.map(([v, t]) => `<button data-v="${v}" class="${String(A.pRatio[k]) === String(v) ? 'active' : ''}">${t}</button>`).join('')}</div></div>`;
+      lay += `<div class="set-row col"><label>自動${LAYERS[k].name}の条件<small>獲得できるポイントが、これ以上になったら実行</small></label><div class="seg" data-pr="${k}">${RATIOS.map(([v, t]) => `<button data-v="${v}" class="${String(A.pRatio[k]) === String(v) ? 'active' : ''}">${t}</button>`).join('')}</div></div>`;
     }
     for (let k = 1; k <= 4; k++) if (P.auto['s' + k]) lay += tg('s' + k, `自動${LAYERS[k].name}スキル`, `${LAYERS[k].pt}でスキルを自動習得`);
     if (P.auto.furnace) lay += tg('furnace', '自動炉', '次元エネルギーで炉を自動強化');

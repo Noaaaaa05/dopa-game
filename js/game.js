@@ -1062,6 +1062,7 @@ export class Game {
   }
   /** 選択肢の文字列を解釈 ('id' / 'id+' = 進化) */
   parseChoice(ch) {
+    if (typeof ch !== 'string') return { id: null, evo: false, card: null };
     const evo = ch.endsWith('+');
     const id = evo ? ch.slice(0, -1) : ch;
     return { id, evo, card: CARD_MAP[id] };
@@ -1240,7 +1241,7 @@ export class Game {
   }
   layerUnlocked(k) { return (this.meta.life.pc[k] || 0) > 0 || this.meta.L[k].best >= LAYERS[k].T; }
   canPrestige(k) { return this.meta.L[k].best >= LAYERS[k].T && this.pending(k).gte(1); }
-  prestige(k) {
+  prestige(k, auto = false) {
     if (!this.canPrestige(k)) return null;
     const m = this.meta;
     const gain = this.pending(k);
@@ -1267,7 +1268,7 @@ export class Game {
     if (k >= 5) { m.furnace = { e: ZERO, lv: [0, 0, 0] }; m.universe = (m.universe || 0) + 1; }
     this.refreshPerm();
     this.checkAch();
-    this.emit('prestige', { k, gain });
+    this.emit('prestige', { k, gain, auto });
     return gain;
   }
   // スキル
@@ -1390,7 +1391,7 @@ export class Game {
         const Lk = this.meta.L[k];
         const need = Lk.total.zero ? ONE : N.max(ONE, Lk.total.mul(A.pRatio[k] || 1));
         if (this.pending(k).gte(need)) {
-          this.prestige(k);
+          this.prestige(k, true);
           this.autoRestart = true;
           break;
         }
@@ -1412,7 +1413,8 @@ export class Game {
   }
 
   // ───────── 放置報酬 ─────────
-  applyOffline(sec) {
+  /** o.run=false: ラン分を計算しない / o.furnace=false: 次元炉を計算しない (二重計上の防止) */
+  applyOffline(sec, o = {}) {
     const res = { gold: ZERO, cores: ZERO, energy: ZERO, sec: 0 };
     if (sec < 60) return res;
     const P = this.P;
@@ -1420,7 +1422,7 @@ export class Game {
     const t = Math.min(sec, capH * 3600);
     res.sec = t;
     const r = this.run;
-    if (r && !r.queue.length) {
+    if (r && o.run !== false && !r.queue.length) {
       const hp = enemyHpLog(r.depth) + this.S.hpLgAdd;
       const dps = this.autoRawLog() + this.S.gStatic;
       if (dps > -Infinity) {
@@ -1434,7 +1436,7 @@ export class Game {
         if (!c.zero) { this.meta.cores = this.meta.cores.add(c); res.cores = c; }
       }
     }
-    if (P.furnace) {
+    if (P.furnace && o.furnace !== false) {
       const before = this.meta.furnace.e;
       this.tickFurnace(t * (1 + P.offFurn));
       res.energy = this.meta.furnace.e.sub(before);

@@ -128,6 +128,8 @@ export class UI {
     ].filter(Boolean);
     const html = tiles.map(([k, ic, name, badge, cls, extra]) => `<button class="tile t-${cls || k} ${extra || ''}" data-open="${k}"><span class="tile-ico">${icon(ic)}</span><span>${name}</span>${badge ? `<em class="badge">${badge}</em>` : ''}</button>`).join('');
     if (html !== this.cache.titleTiles) { $('title-grid').innerHTML = html; this.cache.titleTiles = html; }
+    $('title-grid').classList.toggle('dense', tiles.length >= 9);
+    document.querySelector('.title-wrap').classList.toggle('dense', tiles.length > 6 || $('title-stats').children.length > 3);
   }
 
   // ───────── 強化パネル ─────────
@@ -674,9 +676,9 @@ export class UI {
         } else {
           desc = c.desc(lv + 1);
           if (c.mat) desc += `<br><small class="mat">素材「${c.mat.map((x) => CARD_MAP[x].name).join('」「')}」を消費して融合</small>`;
-          lvTag = `<span class="sc-lv ${lv ? '' : 'new'}">${lv ? `Lv${lv}→${lv + 1}` : 'NEW'}</span>`;
+          lvTag = `<span class="sc-lv ${lv ? '' : known ? 'new' : 'new first'}">${lv ? `Lv${lv}→${lv + 1}` : known ? 'NEW' : '初発見'}</span>`;
         }
-        const badges = (c.hidden ? '<span class="sc-badge hid">隠し</span>' : '') + (c.mat ? '<span class="sc-badge fus">融合</span>' : '') + (!known ? '<span class="sc-badge first">初発見</span>' : '');
+        const badges = (c.hidden ? '<span class="sc-badge hid">隠し</span>' : '') + (c.mat ? '<span class="sc-badge fus">融合</span>' : '');
         const card = h(`<div class="scard ${c.r} ${c.curse ? 'curse' : ''} ${evo ? 'evo' : ''}" style="--tc:${t.color}" data-id="${id}">
           <div class="scard-in">
             <div class="sc-ico">${icon(t.icon)}</div>
@@ -848,9 +850,9 @@ export class UI {
 
   showOffline(res, away) {
     const rows = [];
-    if (!res.gold.zero) rows.push(`<div class="meta-bank" style="color:#9ff5ff">${icon('photon')}+${fmt(res.gold)}<small>光子</small></div>`);
-    if (!res.cores.zero) rows.push(`<div class="meta-bank" style="color:#d7b8ff">${icon('core')}+${fmt(res.cores)}<small>星核</small></div>`);
-    if (!res.energy.zero) rows.push(`<div class="meta-bank" style="color:${LAYERS[4].color}">${icon('furnace')}+${fmt(res.energy)}<small>次元エネルギー</small></div>`);
+    if (!res.gold.zero) rows.push(`<div class="meta-bank fu-bank" style="color:#9ff5ff;--lc:#9ff5ff">${icon('photon')}+${fmt(res.gold)}<small>光子</small></div>`);
+    if (!res.cores.zero) rows.push(`<div class="meta-bank fu-bank" style="color:#d7b8ff;--lc:#d7b8ff">${icon('core')}+${fmt(res.cores)}<small>星核</small></div>`);
+    if (!res.energy.zero) rows.push(`<div class="meta-bank fu-bank" style="color:${LAYERS[4].color};--lc:${LAYERS[4].color}">${icon('furnace')}+${fmt(res.energy)}<small>次元エネルギー</small></div>`);
     if (!rows.length) return;
     const capped = away > res.sec + 1;
     this.modal({

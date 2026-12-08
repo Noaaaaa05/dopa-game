@@ -5,7 +5,8 @@ import { UI } from './ui.js';
 import { Sound, haptic } from './audio.js';
 import * as Save from './save.js';
 import { setNotation, fmt } from './util.js';
-import { zoneOf, TAGS, SYNERGY, UPGRADE_MAP, CORE_MAP, ROUTE_MAP } from './data.js';
+import { zoneOf, TAGS, SYNERGY, UPGRADE_MAP, CORE_MAP, ROUTE_MAP, SETS } from './data.js';
+import { LAYERS, CHAL_MAP } from './layers.js';
 
 class App {
   constructor() {
@@ -19,8 +20,10 @@ class App {
     this.paused = false;
     this.screen = 'title';
     this.last = performance.now();
-    this.slowAcc = 0; this.saveAcc = 0;
+    this.slowAcc = 0; this.saveAcc = 0; this.titleAcc = 0;
     this.hiddenAt = 0;
+    this.pauseHolds = 0;
+    this.quietEnd = false;
   }
 
   init() {
@@ -32,6 +35,12 @@ class App {
     this.ui.setBuyMode(this.settings.buyMode || 1);
     this.titleBg = new TitleBg(document.getElementById('title-cv'));
     this.toTitle(true);
+    // 起動時: 閉じていた間の次元炉 (ラン分は「続きから」の時に計算する)
+    const away0 = (Date.now() - (this.savedAt || Date.now())) / 1000;
+    if (away0 > 60) {
+      const res = this.game.applyOffline(away0, { run: false });
+      if (!res.energy.zero) setTimeout(() => this.ui.showOffline(res, away0), 400);
+    }
     requestAnimationFrame((t) => this.loop(t));
     document.addEventListener('visibilitychange', () => this.onVisibility());
     window.addEventListener('pagehide', () => this.save());
@@ -82,17 +91,22 @@ class App {
       this.game.loadRun(run);
       this.showGame();
       const away = (Date.now() - (this.savedAt || Date.now())) / 1000;
-      if (away > 60) {
-        const g = this.game.applyOffline(away);
-        if (g > 0) this.ui.showOffline(g, away);
-      }
+      if (away > 60) this.ui.showOffline(this.game.applyOffline(away, { furnace: false }), away);
     } else this.newRun();
   }
-  newRun() {
-    this.ui.closeAll();
-    this.game.startRun(this.game.meta.core);
+  newRun(opts = {}) {
+    if (!opts.quiet) this.ui.closeAll();
+    this.pendingRun = null;
+    this.game.startRun(this.game.meta.core, opts);
     this.showGame();
     this.save();
+  }
+  /** 試練に挑む: 進行中のランは静かに終了 (星核は獲得) してから開始 */
+  startChallenge(id) {
+    this.ui.closeAll();
+    if (this.pendingRun) { this.game.loadRun(this.pendingRun); this.pendingRun = null; }
+    if (this.game.run) { this.quietEnd = true; this.game.endRun('retire'); this.quietEnd = false; }
+    this.newRun({ chal: id });
   }
   abandonAndStart() {
     if (this.pendingRun) {
@@ -106,7 +120,7 @@ class App {
   showGame() {
     const g = this.game, r = g.run;
     this.screen = 'game';
-    this.paused = false;
+    this.paused = false; this.pauseHolds = 0;
     this.ui.showScreen('scr-game');
     this.renderer.clearFx();
     this.renderer.resize();
@@ -239,8 +253,9 @@ class App {
     g.on('shatter', () => { if (this.screen === 'game') { R().onShatter(); snd.shatter(); } });
     g.on('flare', () => { if (this.screen === 'game') { R().onFlare(); snd.flare(); } });
     g.on('queue', () => { setTimeout(() => ui.syncQueue(), 380); });
-    g.on('card', () => {
+    g.on('card', (d) => {
       ui.renderCards(); ui.updateUpgrades(true); ui.updateLives();
+      if (this.screen === 'game') ui.rareFx(d);
       if (ui.tab !== 'cards') document.querySelector('#tabs [data-tab=cards]').classList.add('flash');
       this.save();
     });
@@ -270,14 +285,51 @@ class App {
         const u = UPGRADE_MAP[id];
         const k = Math.floor(lv / u.step) - Math.floor((lv - (n || 1)) / u.step);
         ui.flashUpgrade(id);
-        ui.toast(`${u.name} Lv${Math.floor(lv / u.step) * u.step} 到達`, `ダメージ×${fmt(u.stepMul ** Math.max(1, k))}！`, 'boost', 'info', 1600);
+        ui.toast(`${u.name} Lv${Math.floor(lv / u.step) * u.step} 到達`, `ダメージ×${fmt((u.stepMul + (id === 'tap' ? g.S.stepTap : g.S.stepAuto)) ** Math.max(1, k))}！`, 'boost', 'info', 1600);
       }
     });
     g.on('ach', (a) => { ui.toast(`実績解除: ${a.name}`, `${a.desc} ・ 星核 +${fmt(a.reward)}`, 'trophy', 'ach', 3200); snd.achieve(); this.save(); });
     g.on('coreUnlock', (c) => { ui.toast(`新たな核を解放: ${c.name}`, 'タイトルの「核」から選択できます', 'core', 'core', 3600); });
     g.on('life', () => ui.updateLives());
+    g.on('set', ({ id }) => {
+      const st = SETS.find((x) => x.id === id);
+      if (st && this.screen === 'game') { setTimeout(() => ui.banner(`セット効果: ${st.name}`, st.desc, 'syn', 2000), 700); snd.achieve(); }
+    });
+    g.on('revive', () => { ui.banner('復活!', 'ライフが全回復した', 'gold', 1800); ui.updateLives(); });
+    g.on('layerReady', (k) => ui.layerReadyFx(k));
+    g.on('chalClear', ({ id, tier }) => { snd.achieve(); ui.toast(`${CHAL_MAP[id].name} 段階${tier} 達成`, CHAL_MAP[id].rew(tier), CHAL_MAP[id].icon, 'ach', 3200); });
+    g.on('prestige', ({ k, gain, auto }) => {
+      ui.cache = {};
+      this.pendingRun = null; // 保存中のランもリセット対象 (持ち越しによる二重獲得を防ぐ)
+      if (ui.queueOpen && !ui.queueOpen.api.closed) { ui.queueOpen.api.close(); ui.queueOpen = null; }
+      if (auto) {
+        // 自動リセット: その場で静かに次の周回へ (tick が autoRestart を立てる)
+        ui.prestigeFx(k, gain, true);
+        if (this.screen !== 'game') ui.updateTitle();
+      } else {
+        this.pendingRun = null;
+        this.renderer.clearFx();
+        ui.closeAll(); ui.clearHints();
+        this.screen = 'title';
+        ui.showScreen('scr-title');
+        snd.setMode('normal');
+        ui.prestigeFx(k, gain, false);
+        const first = g.meta.life.pc[k] === 1;
+        setTimeout(() => { ui.updateTitle(); if (first) ui.showBoard(k); }, 2500);
+      }
+      this.save();
+    });
+    g.on('skill', () => { if (this.screen === 'title') ui.updateTitle(); });
     g.on('runEnd', (s) => {
       this.pendingRun = null;
+      if (s.reason === 'auto' || this.quietEnd) {
+        // 自動周回・試練開始時: リザルトを出さずに続行
+        this.renderer.clearFx();
+        ui.closeAll();
+        if (s.reason === 'auto') ui.toast(`自動周回: 深度${s.depth}`, `星核 +${fmt(s.cores)}${s.metaBought ? ` ・ 星図を${s.metaBought}回強化` : ''}`, 'auto', 'info', 2200);
+        this.save();
+        return;
+      }
       this.renderer.clearFx();
       ui.closeAll();
       ui.clearHints();
@@ -294,6 +346,13 @@ class App {
   loop(ts) {
     const dt = Math.min(0.1, Math.max(0, (ts - this.last) / 1000));
     this.last = ts;
+    if (!this.paused && !document.hidden) {
+      this.game.tick(dt);
+      if (this.game.autoRestart) {
+        this.game.autoRestart = false;
+        if (this.screen === 'game' && !this.game.run) this.newRun({ quiet: true });
+      }
+    }
     if (this.screen === 'game' && this.game.run) {
       const R = this.renderer;
       let gdt = dt;
@@ -307,6 +366,10 @@ class App {
       if (this.saveAcc > 5) { this.saveAcc = 0; this.save(); }
     } else if (this.screen === 'title') {
       this.titleBg.frame(dt);
+      this.titleAcc += dt;
+      if (this.titleAcc > 1) { this.titleAcc = 0; this.ui.updateTitle(); }
+      this.saveAcc += dt;
+      if (this.saveAcc > 10) { this.saveAcc = 0; this.save(); }
     }
     requestAnimationFrame((t) => this.loop(t));
   }
@@ -321,9 +384,10 @@ class App {
       const away = this.hiddenAt ? (Date.now() - this.hiddenAt) / 1000 : 0;
       this.hiddenAt = 0;
       this.last = performance.now();
-      if (away > 60 && this.game.run && this.screen === 'game') {
-        const g = this.game.applyOffline(away);
-        if (g > 0) this.ui.showOffline(g, away);
+      if (away > 60) {
+        const inRun = this.game.run && this.screen === 'game';
+        const res = this.game.applyOffline(away, { run: !!inRun });
+        this.ui.showOffline(res, away);
       }
     }
   }
