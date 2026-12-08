@@ -1,8 +1,11 @@
-// セーブデータ (localStorage) — 自動保存・エクスポート・インポート
-import { newMeta } from './game.js';
+// セーブデータ (localStorage) — 自動保存・バックアップ・旧形式からの移行・エクスポート/インポート
+import { N, ZERO } from './big.js';
+import { newMeta, newLayerState, defaultAuto } from './game.js';
 
-const KEY = 'lumina-break-save-v1';
+const KEY = 'lumina-break-save-v1';      // 互換性のためキー名は据え置き (中身は v2)
 const BACKUP = 'lumina-break-save-v1-bak';
+const PRE2 = 'lumina-break-save-v1-pre2'; // v1 → v2 移行前の原本 (念のため保管)
+export const SAVE_VERSION = 2;
 
 export function defaultSettings() {
   return {
@@ -11,41 +14,142 @@ export function defaultSettings() {
   };
 }
 
+function isN(v) { return v instanceof N; }
+
+/** base の形に data を流し込む (未知のキーも保持)。N は値として扱う */
 function merge(base, data) {
   if (!data || typeof data !== 'object') return base;
   for (const k of Object.keys(base)) {
-    if (data[k] === undefined) continue;
-    if (base[k] && typeof base[k] === 'object' && !Array.isArray(base[k])) base[k] = merge(base[k], data[k]);
-    else base[k] = data[k];
+    const d = data[k];
+    if (d === undefined || d === null) continue;
+    const b = base[k];
+    if (isN(b)) base[k] = N.from(d);
+    else if (b && typeof b === 'object' && !Array.isArray(b)) base[k] = merge(b, d);
+    else if (Array.isArray(b)) base[k] = Array.isArray(d) ? b.map((x, i) => (d[i] === undefined || d[i] === null ? x : d[i])).concat(d.slice(b.length)) : b;
+    else if (typeof b === 'number') base[k] = typeof d === 'number' && d === d ? d : b;
+    else base[k] = d;
   }
-  // 未知のキー (動的マップ) も保持
   for (const k of Object.keys(data)) if (base[k] === undefined) base[k] = data[k];
   return base;
 }
 
-export function load() {
-  let raw = null;
-  try { raw = localStorage.getItem(KEY) || localStorage.getItem(BACKUP); } catch (e) { /* private mode */ }
-  const data = { meta: newMeta(), run: null, settings: defaultSettings(), savedAt: Date.now() };
-  if (!raw) return data;
-  try {
-    const d = JSON.parse(raw);
-    data.meta = merge(newMeta(), d.meta);
-    data.settings = merge(defaultSettings(), d.settings);
-    data.run = d.run && d.run.v === 1 ? d.run : null;
-    data.savedAt = d.savedAt || Date.now();
-  } catch (e) {
-    console.warn('save parse failed', e);
+const num = (v, def = 0) => (typeof v === 'number' && v === v ? v : def);
+
+/** 旧形式 (v1) や欠損のあるメタデータを最新形式に揃える */
+export function migrateMeta(raw) {
+  const m = merge(newMeta(), raw || {});
+  m.v = SAVE_VERSION;
+  m.cores = N.from(m.cores);
+  m.life.maxHit = N.from(m.life.maxHit);
+  m.life.coresEarned = N.from(m.life.coresEarned);
+  for (let k = 1; k <= 5; k++) {
+    const L = m.L[k] = merge(newLayerState(), m.L[k] || {});
+    L.pts = N.from(L.pts); L.total = N.from(L.total);
+    L.count = num(L.count); L.best = num(L.best);
+    if (!L.sk || typeof L.sk !== 'object') L.sk = {};
+    if (!L.off || typeof L.off !== 'object') L.off = {};
   }
-  return data;
+  if (!m.furnace || !Array.isArray(m.furnace.lv)) m.furnace = { e: ZERO, lv: [0, 0, 0] };
+  m.furnace.e = N.from(m.furnace.e);
+  m.furnace.lv = [0, 1, 2].map((i) => num(m.furnace.lv[i]));
+  m.auto = merge(defaultAuto(), m.auto || {});
+  if (!Array.isArray(m.hist)) m.hist = [];
+  if (!Array.isArray(m.inherit)) m.inherit = [];
+  if (!m.codex || typeof m.codex !== 'object') m.codex = {};
+  // v1 で発見済みの星紋を図鑑へ取り込む (取得回数は1として扱う)
+  for (const id in (m.discovered || {})) if (m.discovered[id] && !m.codex[id]) m.codex[id] = { n: 1, lv: 1, evo: 0, t: 0 };
+  if (!Array.isArray(m.life.pc)) m.life.pc = [0, 0, 0, 0, 0, 0];
+  m.universe = num(m.universe);
+  return m;
+}
+
+/** ラン状態の移行。復元できない場合は null (メタ進行は失われない) */
+export function migrateRun(run) {
+  if (!run || typeof run !== 'object' || !run.up || !run.cards) return null;
+  if (run.v !== 1 && run.v !== 2) return null;
+  try {
+    run.photons = N.from(run.photons);
+    run.evo ||= {};
+    run.startDepth ||= 1;
+    run.revives ||= 0; run.factoryT ||= 0; run.autoTapT ||= 0; run.farmT ||= 0;
+    if (typeof run.lastProgT !== 'number') run.lastProgT = run.stats ? run.stats.time || 0 : 0;
+    run.chal ||= null; run.monoTag ||= null; run.sets ||= [];
+    run.queue ||= [];
+    const st = run.stats ||= {};
+    st.maxHit = N.from(st.maxHit || 0); st.dmg = N.from(st.dmg || 0);
+    st.bossFails ||= 0; st.shatters ||= 0;
+    for (const k of ['kills', 'taps', 'maxCombo', 'crits', 'bossKills', 'stars', 'golden', 'time', 'maxTier']) st[k] = num(st[k]);
+    if (run.enemy) {
+      run.enemy.hp = N.from(run.enemy.hp); run.enemy.maxHp = N.from(run.enemy.maxHp);
+      if (!(run.enemy.maxHp.l > -Infinity)) run.enemy = null;
+    }
+    // JSON は Infinity を保存できないため null になる (時間停止の律)
+    if (typeof run.bossT !== 'number') run.bossT = Infinity;
+    if (typeof run.bossMax !== 'number') run.bossMax = run.bossT;
+    run.v = 2;
+    return run;
+  } catch (e) {
+    console.warn('run migrate failed', e);
+    return null;
+  }
+}
+
+function parse(raw) {
+  const d = JSON.parse(raw, N.reviver);
+  if (!d || typeof d !== 'object' || !d.meta || typeof d.meta !== 'object') throw new Error('invalid save');
+  return d;
+}
+
+function fromParsed(d) {
+  return {
+    meta: migrateMeta(d.meta),
+    run: migrateRun(d.run),
+    settings: merge(defaultSettings(), d.settings || {}),
+    savedAt: num(d.savedAt, Date.now()),
+    fromV: d.v || 1,
+  };
+}
+
+function storage() { try { return window.localStorage; } catch (e) { return null; } }
+
+export function load() {
+  const ls = storage();
+  const fresh = { meta: newMeta(), run: null, settings: defaultSettings(), savedAt: Date.now(), fromV: SAVE_VERSION };
+  if (!ls) return fresh;
+  for (const key of [KEY, BACKUP]) {
+    let raw = null;
+    try { raw = ls.getItem(key); } catch (e) { /* private mode */ }
+    if (!raw) continue;
+    try {
+      const d = parse(raw);
+      const out = fromParsed(d);
+      if ((d.v || 1) < SAVE_VERSION) { try { if (!ls.getItem(PRE2)) ls.setItem(PRE2, raw); } catch (e) { /* noop */ } }
+      if (key === BACKUP) out.restored = true;
+      return out;
+    } catch (e) {
+      console.warn('save parse failed:', key, e);
+    }
+  }
+  return fresh;
 }
 
 let lastJson = '';
+let lastBackup = 0;
 export function save(meta, run, settings) {
-  const json = JSON.stringify({ v: 1, meta, run, settings, savedAt: Date.now() });
+  const ls = storage();
+  if (!ls) return false;
+  let json;
+  try { json = JSON.stringify({ v: SAVE_VERSION, meta, run, settings, savedAt: Date.now() }); } catch (e) { console.warn('serialize failed', e); return false; }
   if (json === lastJson) return true;
   try {
-    localStorage.setItem(KEY, json);
+    // 5分ごとに直前の正常なセーブをバックアップへ退避
+    const now = Date.now();
+    if (now - lastBackup > 5 * 60 * 1000) {
+      const prev = ls.getItem(KEY);
+      if (prev) ls.setItem(BACKUP, prev);
+      lastBackup = now;
+    }
+    ls.setItem(KEY, json);
     lastJson = json;
     return true;
   } catch (e) {
@@ -54,24 +158,29 @@ export function save(meta, run, settings) {
   }
 }
 export function backup() {
-  try { const raw = localStorage.getItem(KEY); if (raw) localStorage.setItem(BACKUP, raw); } catch (e) { /* noop */ }
+  const ls = storage();
+  try { const raw = ls && ls.getItem(KEY); if (raw) ls.setItem(BACKUP, raw); lastBackup = Date.now(); } catch (e) { /* noop */ }
 }
 
 export function exportString(meta, run, settings) {
-  const json = JSON.stringify({ v: 1, meta, run, settings, savedAt: Date.now() });
+  const json = JSON.stringify({ v: SAVE_VERSION, meta, run, settings, savedAt: Date.now() });
   return 'LB1:' + btoa(unescape(encodeURIComponent(json)));
 }
 export function importString(str) {
   str = (str || '').trim();
   if (!str.startsWith('LB1:')) throw new Error('形式が正しくありません');
-  const json = decodeURIComponent(escape(atob(str.slice(4))));
-  const d = JSON.parse(json);
-  if (!d.meta) throw new Error('データが壊れています');
-  localStorage.setItem(KEY, json);
+  let json;
+  try { json = decodeURIComponent(escape(atob(str.slice(4)))); } catch (e) { throw new Error('データを読み取れません'); }
+  const d = parse(json); // 壊れていればここで例外
+  fromParsed(d);         // 移行できるか検証
+  const ls = storage();
+  backup();
+  ls.setItem(KEY, json);
   lastJson = '';
   return true;
 }
 export function wipe() {
-  try { localStorage.removeItem(KEY); localStorage.removeItem(BACKUP); } catch (e) { /* noop */ }
+  const ls = storage();
+  try { ls.removeItem(KEY); ls.removeItem(BACKUP); } catch (e) { /* noop */ }
   lastJson = '';
 }

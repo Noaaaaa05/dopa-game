@@ -17,34 +17,44 @@ function short(v) {
   return Math.floor(v).toString();
 }
 
-/** 数値を日本式単位 (万・億・兆…無量大数) で整形 */
+/** 数値を日本式単位 (万・億・兆…無量大数) で整形。巨大数 N (log10 表現) にも対応 */
 export function fmt(n) {
+  if (n && typeof n === 'object') return fmtLog(n.l);
   if (n === Infinity) return '∞';
   if (!(n === n)) return '0';
   if (n < 0) return '-' + fmt(-n);
   if (n < 10) return n < 1 && n > 0 ? trunc(n, 2).toString() : (Math.floor(n * 10) / 10).toString();
   if (n < 1e4) return Math.floor(n).toLocaleString('ja-JP');
-  const e10 = Math.floor(Math.log10(n));
-  if (notation === 'sci') {
-    const m = n / 10 ** e10;
-    return trunc(m, 2).toFixed(2) + 'e' + e10;
+  return fmtLog(Math.log10(n));
+}
+
+/** log10 値から表示文字列を作る (1e308 を超える数も表示できる) */
+export function fmtLog(l) {
+  if (l === -Infinity || !(l === l)) return '0';
+  if (l === Infinity) return '∞';
+  if (l < 4) return fmt(10 ** l);
+  const e10 = Math.floor(l + 1e-12);
+  const mant = 10 ** (l - e10);
+  if (notation === 'sci' || e10 >= (JP_UNITS.length + 0) * 4) {
+    if (e10 >= 1e12) return 'ee' + (Math.log10(l)).toFixed(2);
+    return trunc(mant, 2).toFixed(2) + 'e' + e10.toLocaleString('en-US');
   }
   const idx = Math.floor(e10 / 4);
-  if (idx < JP_UNITS.length) {
-    let v = n / 10 ** (idx * 4);
-    if (v >= 9999.5 && idx + 1 < JP_UNITS.length) return '1.00' + JP_UNITS[idx + 1];
-    return short(v) + JP_UNITS[idx];
-  }
-  // 無量大数を超えたら「×無量大数」の指数表記へ
-  const last = JP_UNITS.length - 1;
-  const v = n / 10 ** (last * 4);
-  if (v < 1e4) return short(v) + JP_UNITS[last];
-  const m = n / 10 ** e10;
-  return trunc(m, 2).toFixed(2) + 'e' + e10;
+  const v = mant * 10 ** (e10 - idx * 4);
+  if (v >= 9999.5 && idx + 1 < JP_UNITS.length) return '1.00' + JP_UNITS[idx + 1];
+  return short(v) + JP_UNITS[idx];
 }
+
+/** 倍率表示 (×1.50 / ×120 / ×1.2億 / ×1.0e500) */
+export function fmtMul(x) {
+  if (x && typeof x === 'object') return fmtLog(x.l);
+  return x < 100 ? (Math.round(x * 100) / 100).toString() : fmt(x);
+}
+export function fmtMulLog(l) { return l < 2 ? fmtMul(10 ** l) : fmtLog(l); }
 
 /** 整数のみのシンプルな表記 (小数を出さない) */
 export function fmtInt(n) {
+  if (n && typeof n === 'object') return n.l < 4 ? Math.floor(10 ** n.l + 1e-6).toLocaleString('ja-JP') : fmtLog(n.l);
   if (n < 1e4) return Math.floor(n).toLocaleString('ja-JP');
   return fmt(n);
 }

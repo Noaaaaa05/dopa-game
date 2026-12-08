@@ -1,7 +1,8 @@
 // ゲームデータ定義: 星紋(カード)・シナジー・強化・星図・核・航路・ゾーン・実績
-import { fmt } from './util.js';
+import { fmt, fmtMulLog } from './util.js';
 
 const fmtMul = (x) => (x < 100 ? x.toFixed(2) : fmt(x));
+const lg = (x) => (x && typeof x === 'object' ? x.l : x > 0 ? Math.log10(x) : -Infinity);
 
 export const TAGS = {
   fire:    { name: '焔', color: '#ff7043', icon: 'fire' },
@@ -17,11 +18,18 @@ export const TAGS = {
 export const TAG_ORDER = ['fire', 'thunder', 'frost', 'star', 'machine', 'wealth', 'combo', 'void', 'light'];
 
 export const RARITY = {
-  C: { name: 'コモン', en: 'COMMON', color: '#b9c6da', weight: 60 },
-  R: { name: 'レア', en: 'RARE', color: '#53a9ff', weight: 28 },
-  E: { name: 'エピック', en: 'EPIC', color: '#c27bff', weight: 9 },
-  L: { name: 'レジェンド', en: 'LEGEND', color: '#ffcc4d', weight: 2 },
+  C: { name: '一般', en: 'COMMON', color: '#b9c6da', weight: 60, rank: 0, f: 1 },
+  R: { name: '希少', en: 'RARE', color: '#53a9ff', weight: 28, rank: 1, f: 1.2 },
+  S: { name: '超希少', en: 'SUPER RARE', color: '#3dffc8', weight: 13, rank: 2, f: 1.4 },
+  E: { name: '英雄', en: 'HEROIC', color: '#c27bff', weight: 9, rank: 3, f: 1.6 },
+  L: { name: '伝説', en: 'LEGEND', color: '#ffcc4d', weight: 2.2, rank: 4, f: 2 },
+  M: { name: '神話', en: 'MYTHIC', color: '#ff5f7e', weight: 0.9, rank: 5, f: 2.5, layer: 2 },
+  D: { name: '神域', en: 'DIVINE', color: '#fff4c4', weight: 0.4, rank: 6, f: 3, layer: 3 },
+  T: { name: '超越', en: 'TRANSCEND', color: '#b98cff', weight: 0.18, rank: 7, f: 4, layer: 4 },
+  G: { name: '創世', en: 'GENESIS', color: '#ffffff', weight: 0.07, rank: 8, f: 5, layer: 5 },
+  F: { name: '融合', en: 'FUSION', color: '#ff9df0', weight: 0, rank: 6, f: 3 },
 };
+export const RAR_ORDER = ['C', 'R', 'S', 'E', 'L', 'M', 'D', 'T', 'G', 'F'];
 
 export function baseStats() {
   return {
@@ -30,7 +38,7 @@ export function baseStats() {
     comboWindow: 1.4, comboPer: 0.02, comboCap: 50, comboInfinite: false, comboKeep: false,
     rushGain: 1, rushDur: 7, rushMul: 3, rushCrit: 0.3, rushGold: 1.5,
     goldAdd: 0, goldMul: 1, costMul: 1,
-    bossTime: 30, lives: 3, choices: 3, rerolls: 1, luck: 0,
+    bossTime: 30, lives: 3, choices: 3, rerolls: 1, luck: 0, slots: 30,
     goldenChance: 0.04, starRate: 1, starPower: 1,
     stageNeedMul: 1, enemyHpMul: 1, coreMul: 1,
     // 焔
@@ -49,6 +57,20 @@ export function baseStats() {
     gluttony: false, autoZero: false,
     // 汎用
     overkill: 0, bigBang: 0,
+    // ── 拡張 (大型アップデート) ──
+    lgAll: 0, lgTap: 0, lgAuto: 0, lgGold: 0, lgCore: 0, lgBoss: 0,
+    burnAll: 0, burnAllHit: false, burnMaxTap: 0, revive: 0,
+    thunderGold: 0, thunderTier: false, thunderNoDecay: false, thunderRushGain: 0,
+    shatterCrit: false, shatterBossTime: 0, frostKeepAll: false,
+    critMinTier: 0, tierCap: 8, blessMul: 1, blessDur: 1, blessBoss: 0, noStar: false,
+    autoTap: 0, factory: 0, upAutoMul: 0,
+    goldenMul: 1, wealthDmg: 0,
+    comboHigh: 0, rushRefill: 0, comboNoBreak: false, comboK: 0,
+    loneMul: 1, lowLifeMul: 1, bossDmgMul: 1, noReroll: false,
+    variety: 0, synBonus: 0, mirror: false, evoDmg: 0, evoBoost: 1, fusionMul: 1, setMul: 1, setNeed: 3,
+    ptRun: [0, 0, 0, 0, 0, 0],
+    depthGrow: 0, timeGrow: 0, timeCap: 0, need: 0, warn: 1,
+    stepTap: 0, stepAuto: 0, growthCut: 0,
   };
 }
 
@@ -262,8 +284,311 @@ export const CARDS = [
   { id: 'hk_bigbang', name: 'ビッグバン', tag: 'light', r: 'L', max: 1,
     desc: () => `ボス出現時、ボスの最大HPの30%を即座に削る。全ダメージ×1.5。`,
     apply: (S) => { S.bigBang = 0.3; S.allMul *= 1.5; } },
+  // ═════════════ 拡張星紋 (大型アップデート) ═════════════
+  // ── 焔 ──
+  { id: 'hi_kaen', name: '火炎放射', tag: 'fire', r: 'C', max: 5,
+    desc: (lv) => `燃焼を付与可能に。燃焼1つあたりの割合+${10 * lv}%、タップダメージ+${20 * lv}%。`,
+    apply: (S, lv) => { enableBurn(S); S.burnPct += 0.1 * lv; S.tapAdd += 0.2 * lv; } },
+  { id: 'hi_takibi', name: '焚き火', tag: 'fire', r: 'R', max: 3,
+    desc: (lv) => `燃焼ダメージ+${100 * lv}%、燃焼の蓄積速度+${25 * lv}%。`,
+    apply: (S, lv) => { enableBurn(S); S.burnMul *= 1 + lv; S.burnRate += 0.25 * lv; } },
+  { id: 'hi_hinotori', name: '火の鳥', tag: 'fire', r: 'S', max: 1,
+    desc: () => `ライフが尽きた時、1度だけライフ全回復で蘇る。燃焼ダメージ×3。`,
+    apply: (S) => { enableBurn(S); S.revive += 1; S.burnMul *= 3; } },
+  { id: 'hi_rekka', name: '烈火', tag: 'fire', r: 'E', max: 2,
+    desc: (lv) => `燃焼が最大スタックの間、タップダメージ×${2 * lv + 1}。`,
+    apply: (S, lv) => { enableBurn(S); S.burnMaxTap += 2 * lv; } },
+  { id: 'hi_kagutsuchi', name: '迦具土', tag: 'fire', r: 'M', max: 1,
+    desc: () => `燃焼ダメージ×30、燃焼の最大スタック+30。あらゆる攻撃が燃焼を付与する。`,
+    apply: (S) => { enableBurn(S); S.burnMul *= 30; S.burnMax += 30; S.burnAllHit = true; } },
+  { id: 'hi_shoudo', name: '焦土', tag: 'fire', r: 'D', max: 1,
+    desc: () => `燃焼スタック1つにつき全ダメージ×1.06(乗算で累積)。燃焼の最大スタック+20。`,
+    apply: (S) => { enableBurn(S); S.burnAll += Math.log10(1.06); S.burnMax += 20; } },
+
+  // ── 雷 ──
+  { id: 'ra_inazuma', name: '稲妻', tag: 'thunder', r: 'C', max: 5,
+    desc: (lv) => `落雷確率+${4 * lv}%、落雷ダメージ+${50 * lv}%。`,
+    apply: (S, lv) => { S.thunderChance += 0.04 * lv; S.thunderMul += 1.5 * lv; } },
+  { id: 'ra_houden', name: '放電', tag: 'thunder', r: 'R', max: 3,
+    desc: (lv) => `落雷を起こせるように。落雷のたびに敵報酬の${5 * lv}%の光子を獲得。`,
+    apply: (S, lv) => { enableThunder(S); S.thunderGold += 0.05 * lv; } },
+  { id: 'ra_raimei', name: '雷鳴', tag: 'thunder', r: 'S', max: 1,
+    desc: () => `落雷が会心すると、会心段階がさらに1つ上がる。落雷ダメージ×2。`,
+    apply: (S) => { enableThunder(S); S.thunderTier = true; S.thunderMul *= 2; } },
+  { id: 'ra_jiba', name: '磁場', tag: 'thunder', r: 'E', max: 2,
+    desc: (lv) => `雷雲の発生間隔×${(0.7 ** lv).toFixed(2)}(雷雲が無ければ3秒ごとに発生)。`,
+    apply: (S, lv) => { enableThunder(S); S.thunderCloud = (S.thunderCloud || 3) * 0.7 ** lv; } },
+  { id: 'ra_raijin', name: '雷神', tag: 'thunder', r: 'M', max: 1,
+    desc: () => `落雷ダメージ×30、連鎖+5。落雷のたびにラッシュゲージ+1。`,
+    apply: (S) => { enableThunder(S); S.thunderMul *= 30; S.thunderChains += 5; S.thunderRushGain += 1; } },
+  { id: 'ra_kyuden', name: '球電', tag: 'thunder', r: 'T', max: 1,
+    desc: () => `連鎖する落雷の威力が減衰しなくなる。落雷ダメージ×1億。`,
+    apply: (S) => { enableThunder(S); S.thunderNoDecay = true; S.thunderMul *= 1e8; S.thunderChains += 3; } },
+
+  // ── 氷 ──
+  { id: 'hy_yukige', name: '雪解け', tag: 'frost', r: 'C', max: 5,
+    desc: (lv) => `凍気を付与可能に。粉砕するたび敵報酬の${20 * lv}%の光子を獲得。`,
+    apply: (S, lv) => { enableFrost(S); S.shatterGold += 0.2 * lv; } },
+  { id: 'hy_hyoheki', name: '氷壁', tag: 'frost', r: 'R', max: 2,
+    desc: (lv) => `ボスの制限時間+${5 * lv}秒。凍気の最大スタック+${2 * lv}。`,
+    apply: (S, lv) => { enableFrost(S); S.bossTime += 5 * lv; S.frostMax += 2 * lv; } },
+  { id: 'hy_kirameki', name: '氷晶の煌めき', tag: 'frost', r: 'S', max: 1,
+    desc: () => `粉砕が会心するようになる。粉砕ダメージ×3。`,
+    apply: (S) => { enableFrost(S); S.shatterCrit = true; S.shatterMul *= 3; } },
+  { id: 'hy_touketsu', name: '凍結', tag: 'frost', r: 'E', max: 2,
+    desc: (lv) => `粉砕するたび、ボスの制限時間が${lv}秒回復する。粉砕ダメージ+${100 * lv}%。`,
+    apply: (S, lv) => { enableFrost(S); S.shatterBossTime += lv; S.shatterMul *= 1 + lv; } },
+  { id: 'hy_juhyo', name: '樹氷', tag: 'frost', r: 'M', max: 1,
+    desc: () => `凍気が2倍速で溜まる。粉砕ダメージ×30。凍気1つにつき被ダメージ+5%。`,
+    apply: (S) => { enableFrost(S); S.frostRate *= 2; S.shatterMul *= 30; S.frostAmp += 0.05; } },
+  { id: 'hy_fuyu', name: '終わらない冬', tag: 'frost', r: 'D', max: 1,
+    desc: () => `粉砕しても凍気が全く減らない。粉砕ダメージ×100。`,
+    apply: (S) => { enableFrost(S); S.frostKeepAll = true; S.shatterMul *= 100; } },
+
+  // ── 星 ──
+  { id: 'ho_kirakira', name: 'きらきら星', tag: 'star', r: 'C', max: 5,
+    desc: (lv) => `会心率+${4 * lv}%、会心倍率+${(0.3 * lv).toFixed(1)}。`,
+    apply: (S, lv) => { S.critChance += 0.04 * lv; S.critDmg += 0.3 * lv; } },
+  { id: 'ho_ginga', name: '天の川', tag: 'star', r: 'R', max: 3,
+    desc: (lv) => `流れ星の出現率+${30 * lv}%、報酬+${50 * lv}%。`,
+    apply: (S, lv) => { S.starRate += 0.3 * lv; S.starPower += 0.5 * lv; } },
+  { id: 'ho_meisei', name: '明星', tag: 'star', r: 'S', max: 1,
+    desc: () => `会心は必ず「超会心」以上になる。会心率+10%。`,
+    apply: (S) => { S.critMinTier = Math.max(S.critMinTier, 2); S.critChance += 0.1; } },
+  { id: 'ho_seiun', name: '星雲', tag: 'star', r: 'E', max: 2,
+    desc: (lv) => `タップ時${30 * lv}%の確率でもう一撃。会心倍率+${lv}。`,
+    apply: (S, lv) => { S.doubleHit += 0.3 * lv; S.critDmg += lv; } },
+  { id: 'ho_amaterasu', name: '天照', tag: 'star', r: 'M', max: 1,
+    desc: () => `会心倍率×5。会心が発生すると会心段階がさらに1つ上がる。`,
+    apply: (S) => { S.critDmgMul *= 5; S.critTierBonus += 1; } },
+  { id: 'ho_kyokou', name: '極光', tag: 'star', r: 'T', max: 1,
+    desc: () => `会心段階の上限が2つ上がり「超越会心」「創世会心」が解禁。会心倍率×100。`,
+    apply: (S) => { S.tierCap = 10; S.critDmgMul *= 100; } },
+  { id: 'ho_hoshifuri', name: '星降りの夜', tag: 'star', r: 'G', max: 1,
+    desc: () => `流れ星が絶え間なく降り注ぎ(出現×20)、星の祝福の倍率×100。全ダメージ×1京。`,
+    apply: (S) => { S.starRate *= 20; S.blessMul *= 100; S.lgAll += 16; } },
+  { id: 'ho_tenshou', name: '天翔ける星', tag: 'star', r: 'M', max: 1,
+    desc: () => `このラン中に階層リセットすると、全ての階層ポイント×2。会心率+20%。`,
+    apply: (S) => { for (let k = 1; k <= 5; k++) S.ptRun[k] += Math.log10(2); S.critChance += 0.2; } },
+
+  // ── 機 ──
+  { id: 'ki_hagurama', name: '歯車', tag: 'machine', r: 'C', max: 5,
+    desc: (lv) => `衛星DPS+${60 * lv}%。強化コスト-${Math.round((1 - 0.97 ** lv) * 100)}%。`,
+    apply: (S, lv) => { S.autoAdd += 0.6 * lv; S.costMul *= 0.97 ** lv; } },
+  { id: 'ki_autotap', name: 'オートタッパー', tag: 'machine', r: 'R', max: 3,
+    desc: (lv) => `毎秒${2 * lv}回、自動でタップする。`,
+    apply: (S, lv) => { S.autoTap += 2 * lv; } },
+  { id: 'ki_drone', name: '攻撃ドローン', tag: 'machine', r: 'S', max: 1,
+    desc: () => `衛星DPS×3。衛星の攻撃が燃焼・凍気を付与する(各効果の星紋が必要)。`,
+    apply: (S) => { S.autoMul *= 3; S.autoElem = true; } },
+  { id: 'ki_koujou', name: '自動工場', tag: 'machine', r: 'E', max: 2,
+    desc: (lv) => `30秒ごとに衛星のLvが無料で${lv}上がる(このランで最大+${30 * lv})。衛星DPS+${50 * lv}%。`,
+    apply: (S, lv) => { S.factory += lv; S.factoryCap = (S.factoryCap || 0) + 30 * lv; S.autoAdd += 0.5 * lv; } },
+  { id: 'ki_kikaishin', name: '機械神', tag: 'machine', r: 'M', max: 1,
+    desc: () => `衛星DPS×50。衛星DPSの50%をタップダメージに加算。`,
+    apply: (S) => { S.autoMul *= 50; S.tapFromAuto += 0.5; } },
+  { id: 'ki_core', name: '演算核', tag: 'machine', r: 'D', max: 1,
+    desc: () => `強化Lvの合計100につき衛星DPS×2(乗算)。`,
+    apply: (S) => { S.upAutoMul += Math.log10(2) / 100; } },
+  { id: 'ki_tenchi', name: '天地創造機関', tag: 'machine', r: 'G', max: 1,
+    desc: () => `衛星DPS×1溝(10の32乗)。毎秒20回自動でタップする。`,
+    apply: (S) => { S.lgAuto += 32; S.autoTap += 20; } },
+
+  // ── 富 ──
+  { id: 'to_chokin', name: '貯金箱', tag: 'wealth', r: 'C', max: 5,
+    desc: (lv) => `光子獲得+${30 * lv}%。ステージ突破ごとに所持光子の${lv}%を獲得。`,
+    apply: (S, lv) => { S.goldAdd += 0.3 * lv; S.interest += 0.01 * lv; } },
+  { id: 'to_takara', name: '宝の地図', tag: 'wealth', r: 'R', max: 3,
+    desc: (lv) => `黄金の虚晶の報酬×${1 + lv}。黄金の虚晶の出現率+${2 * lv}%。`,
+    apply: (S, lv) => { S.goldenMul *= 1 + lv; S.goldenChance += 0.02 * lv; } },
+  { id: 'to_ougonhi', name: '黄金比', tag: 'wealth', r: 'S', max: 1,
+    desc: () => `光子獲得×4.24(1.618の3乗)。強化コスト×0.618。`,
+    apply: (S) => { S.goldMul *= 4.236; S.costMul *= 0.618; } },
+  { id: 'to_tomi', name: '富の再分配', tag: 'wealth', r: 'E', max: 2,
+    desc: (lv) => `所持光子の桁数1つにつき全ダメージ+${2 * lv}%。`,
+    apply: (S, lv) => { S.wealthDmg += 0.02 * lv; } },
+  { id: 'to_daifugo', name: '大富豪', tag: 'wealth', r: 'M', max: 1,
+    desc: () => `光子獲得×100。強化コスト×0.1。`,
+    apply: (S) => { S.goldMul *= 100; S.costMul *= 0.1; } },
+  { id: 'to_shouhin', name: '星の財宝', tag: 'wealth', r: 'T', max: 1,
+    desc: () => `光子獲得×100億。獲得星核×10。`,
+    apply: (S) => { S.lgGold += 10; S.lgCore += 1; } },
+
+  // ── 連 ──
+  { id: 're_tempo', name: 'テンポ', tag: 'combo', r: 'C', max: 5,
+    desc: (lv) => `コンボ猶予+${(0.2 * lv).toFixed(1)}秒。コンボ上限+${10 * lv}。`,
+    apply: (S, lv) => { S.comboWindow += 0.2 * lv; S.comboCap += 10 * lv; } },
+  { id: 're_crescendo', name: 'クレッシェンド', tag: 'combo', r: 'R', max: 3,
+    desc: (lv) => `コンボ100以上の間、全ダメージ×${(1 + 0.5 * lv).toFixed(1)}。`,
+    apply: (S, lv) => { S.comboHigh += 0.5 * lv; } },
+  { id: 're_ondo', name: '音頭', tag: 'combo', r: 'S', max: 1,
+    desc: () => `ラッシュ終了時、ラッシュゲージが50%まで回復する。ラッシュ倍率+2。`,
+    apply: (S) => { S.rushRefill = 50; S.rushMul += 2; } },
+  { id: 're_kyousou', name: '狂想曲', tag: 'combo', r: 'E', max: 2,
+    desc: (lv) => `ラッシュ中の会心率+${25 * lv}%。ラッシュ時間+${2 * lv}秒。`,
+    apply: (S, lv) => { S.rushCrit += 0.25 * lv; S.rushDur += 2 * lv; } },
+  { id: 're_eien', name: '永遠の旋律', tag: 'combo', r: 'M', max: 1,
+    desc: () => `コンボが途切れなくなる。コンボの効果×3。`,
+    apply: (S) => { S.comboNoBreak = true; S.comboPer *= 3; } },
+  { id: 're_symphony', name: '交響曲', tag: 'combo', r: 'D', max: 1,
+    desc: () => `コンボ500ごとに全ダメージ×10(乗算で累積)。`,
+    apply: (S) => { S.comboK += 1 / 500; } },
+
+  // ── 虚 ──
+  { id: 'ko_kodoku', name: '孤独', tag: 'void', r: 'R', max: 1, curse: true,
+    desc: () => `所持している星紋が10種以下の間、全ダメージ×6。代償: 星紋の選択肢-1。`,
+    apply: (S) => { S.loneMul *= 6; S.choices -= 1; } },
+  { id: 'ko_gyakuten', name: '逆転', tag: 'void', r: 'S', max: 1, curse: true,
+    desc: () => `ライフが1の時、全ダメージ×12。代償: 最大ライフ-1(最低1)。`,
+    apply: (S) => { S.lowLifeMul *= 12; S.lives -= 1; } },
+  { id: 'ko_shikkoku', name: '漆黒', tag: 'void', r: 'E', max: 1, curse: true,
+    desc: () => `全ダメージ×8。代償: 流れ星が現れなくなる。`,
+    apply: (S) => { S.allMul *= 8; S.noStar = true; } },
+  { id: 'ko_kyomu', name: '虚無', tag: 'void', r: 'M', max: 1, curse: true,
+    desc: () => `全ダメージ×200。代償: 光子獲得×0.1。`,
+    apply: (S) => { S.allMul *= 200; S.goldMul *= 0.1; } },
+  { id: 'ko_saigo', name: '最後の審判', tag: 'void', r: 'D', max: 1, curse: true,
+    desc: () => `ボスへのダメージ×1万。代償: ボスの制限時間-40%。`,
+    apply: (S) => { S.bossDmgMul *= 1e4; S.bossTimeMul = (S.bossTimeMul || 1) * 0.6; } },
+  { id: 'ko_owari', name: '終焉', tag: 'void', r: 'T', max: 1, curse: true,
+    desc: () => `全ダメージ×1000兆。代償: リロール不可、星紋の選択肢-1。`,
+    apply: (S) => { S.lgAll += 18; S.noReroll = true; S.choices -= 1; } },
+
+  // ── 光 ──
+  { id: 'hk_tomoshibi', name: '灯火', tag: 'light', r: 'C', max: 5,
+    desc: (lv) => `全ダメージ+${15 * lv}%。`,
+    apply: (S, lv) => { S.allMul *= 1 + 0.15 * lv; } },
+  { id: 'hk_kansoku', name: '観測者', tag: 'light', r: 'R', max: 2,
+    desc: (lv) => `星紋のリロール+${lv}。流れ星の報酬+${20 * lv}%。`,
+    apply: (S, lv) => { S.rerolls += lv; S.starPower += 0.2 * lv; } },
+  { id: 'hk_mirror', name: '鏡像', tag: 'light', r: 'S', max: 1,
+    desc: () => `最も多く集めた属性の星紋数を+2として数える(シナジーが進みやすい)。`,
+    apply: (S) => { S.mirror = true; } },
+  { id: 'hk_shukufuku', name: '祝福', tag: 'light', r: 'E', max: 2,
+    desc: (lv) => `星の祝福の倍率×${2 ** lv}。ボス撃破時に星の祝福が${3 * lv}秒発動。`,
+    apply: (S, lv) => { S.blessMul *= 2 ** lv; S.blessBoss += 3 * lv; } },
+  { id: 'hk_prism', name: 'プリズム', tag: 'light', r: 'M', max: 1,
+    desc: () => `所持している星紋の属性1種につき全ダメージ×3(乗算)。`,
+    apply: (S) => { S.variety += Math.log10(3); } },
+  { id: 'hk_shinka', name: '進化の光', tag: 'light', r: 'D', max: 1,
+    desc: () => `進化・覚醒した星紋1段階につき全ダメージ×20(乗算)。`,
+    apply: (S) => { S.evoDmg += Math.log10(20); } },
+  { id: 'hk_genesis', name: '創世の光', tag: 'light', r: 'G', max: 1,
+    desc: () => `全ダメージ×1垓(10の20乗)。全ての属性シナジーの段階+1。`,
+    apply: (S) => { S.lgAll += 20; S.synBonus += 1; } },
+  { id: 'hk_rinne', name: '輪廻の星', tag: 'light', r: 'L', max: 1,
+    desc: () => `このラン中に転生すると転生ポイント×3。全ダメージ×1.5。`,
+    apply: (S) => { S.ptRun[1] += Math.log10(3); S.allMul *= 1.5; } },  // ═════════════ 隠し星紋 (特定条件を満たしたランでのみ出現) ═════════════
+  { id: 'h_kuroneko', name: '黒猫の気まぐれ', tag: 'void', r: 'E', max: 1, hidden: true,
+    hint: 'ボス戦に2回敗れたランで、気まぐれに姿を現す', cond: (g) => g.run.stats.bossFails >= 2,
+    desc: () => `運+60%(上位の星紋が出やすい)。黄金の虚晶の出現率+6%。ライフ+1。`,
+    apply: (S) => { S.luck += 0.6; S.goldenChance += 0.06; S.lives += 1; } },
+  { id: 'h_ougonkyo', name: '黄金卿', tag: 'wealth', r: 'L', max: 1, hidden: true,
+    hint: '1回のランで黄金の虚晶を10体倒すと…', cond: (g) => g.run.stats.golden >= 10,
+    desc: () => `光子獲得×25。黄金の虚晶の報酬×5。`,
+    apply: (S) => { S.goldMul *= 25; S.goldenMul *= 5; } },
+  { id: 'h_ryuseigun', name: '流星群', tag: 'star', r: 'L', max: 1, hidden: true,
+    hint: '1回のランで流れ星を5個捕まえると…', cond: (g) => g.run.stats.stars >= 5,
+    desc: () => `流れ星の出現×4。星の祝福の効果時間×2、倍率×3。`,
+    apply: (S) => { S.starRate *= 4; S.blessDur *= 2; S.blessMul *= 3; } },
+  { id: 'h_senjin', name: '千刃', tag: 'combo', r: 'M', max: 1, hidden: true,
+    hint: 'コンボを1000まで繋いだ者の前に現れる', cond: (g) => g.run.stats.maxCombo >= 1000,
+    desc: () => `コンボの効果×5。コンボ上限+500。`,
+    apply: (S) => { S.comboPer *= 5; S.comboCap += 500; } },
+  { id: 'h_koori', name: '永遠の氷', tag: 'frost', r: 'M', max: 1, hidden: true,
+    hint: '1回のランで100回粉砕すると…', cond: (g) => g.run.stats.shatters >= 100,
+    desc: () => `粉砕ダメージ×50。凍気の最大スタック+20。`,
+    apply: (S) => { enableFrost(S); S.shatterMul *= 50; S.frostMax += 20; } },
+  { id: 'h_mugen', name: '無限の欠片', tag: 'light', r: 'D', max: 1, hidden: true,
+    hint: '深度500の先で拾える欠片', cond: (g) => g.run.depth >= 500,
+    desc: () => `全ダメージ×100万。獲得星核×100。`,
+    apply: (S) => { S.lgAll += 6; S.lgCore += 2; } },
+
+  // ═════════════ 融合星紋 (2つの素材星紋を所持していると出現) ═════════════
+  { id: 'f_plasma', name: 'プラズマ球', tag: 'fire', tags: ['fire', 'thunder'], r: 'F', max: 1, mat: ['hi_tane', 'ra_seiden'],
+    desc: () => `「種火」「静電気」の最大Lv効果を内包。燃焼・落雷ダメージ×5。`,
+    apply: (S) => { matApply(S, 'hi_tane'); matApply(S, 'ra_seiden'); S.burnMul *= 5; S.thunderMul *= 5; } },
+  { id: 'f_kousei', name: '恒星炉', tag: 'fire', tags: ['fire', 'machine'], r: 'F', max: 1, mat: ['hi_goka', 'ki_eisei'],
+    desc: () => `「業火」「追加衛星」の最大Lv効果を内包。衛星DPS×5、燃焼の最大スタック+10。`,
+    apply: (S) => { matApply(S, 'hi_goka'); matApply(S, 'ki_eisei'); S.autoMul *= 5; S.burnMax += 10; } },
+  { id: 'f_hyouen', name: '氷焔', tag: 'frost', tags: ['frost', 'fire'], r: 'F', max: 1, mat: ['hi_ko', 'hy_tsurara'],
+    desc: () => `「火の粉」「氷柱」の最大Lv効果を内包。燃焼・粉砕ダメージ×4、凍気の被ダメージ+2%/スタック。`,
+    apply: (S) => { matApply(S, 'hi_ko'); matApply(S, 'hy_tsurara'); S.burnMul *= 4; S.shatterMul *= 4; S.frostAmp += 0.02; } },
+  { id: 'f_machina', name: '機巧神', tag: 'machine', tags: ['machine'], r: 'F', max: 1, mat: ['ki_eikyu', 'ki_ryousan'],
+    desc: () => `「永久機関」「量産ライン」を内包。衛星DPS×10、量産の上昇量+4%。`,
+    apply: (S) => { matApply(S, 'ki_eikyu'); matApply(S, 'ki_ryousan'); S.autoMul *= 10; S.massProd += 0.04; } },
+  { id: 'f_ougon', name: '黄金郷', tag: 'wealth', tags: ['wealth'], r: 'F', max: 1, mat: ['to_midas', 'to_ougon'],
+    desc: () => `「ミダスの手」「黄金の導き」を内包。光子獲得×10、黄金の虚晶の出現率+10%。`,
+    apply: (S) => { matApply(S, 'to_midas'); matApply(S, 'to_ougon'); S.goldMul *= 10; S.goldenChance += 0.1; } },
+  { id: 'f_mugen', name: '無限舞踏', tag: 'combo', tags: ['combo'], r: 'F', max: 1, mat: ['re_mugen', 're_omoi'],
+    desc: () => `「無限連鎖」「途切れぬ想い」を内包。コンボの効果×3。`,
+    apply: (S) => { matApply(S, 're_mugen'); matApply(S, 're_omoi'); S.comboPer *= 3; } },
+  { id: 'f_kyokai', name: '虚界', tag: 'void', tags: ['void'], r: 'F', max: 1, mat: ['ko_tokui', 'ko_keiyaku'], curse: true,
+    desc: () => `「特異点」「虚の契約」を内包。さらに全ダメージ×20。`,
+    apply: (S) => { matApply(S, 'ko_tokui'); matApply(S, 'ko_keiyaku'); S.allMul *= 20; } },
+  { id: 'f_ginga', name: '銀河', tag: 'star', tags: ['star'], r: 'F', max: 1, mat: ['ho_kami', 'ho_seiza'],
+    desc: () => `「神の一撃」「星座の加護」を内包。会心倍率×3、会心段階+1。`,
+    apply: (S) => { matApply(S, 'ho_kami'); matApply(S, 'ho_seiza'); S.critDmgMul *= 3; S.critTierBonus += 1; } },
+  { id: 'f_kousen', name: '光線砲', tag: 'light', tags: ['light', 'machine'], r: 'F', max: 1, mat: ['hk_lens', 'ki_kyoushin'],
+    desc: () => `「収束レンズ」「共振回路」を内包。全ダメージ×4、衛星DPSの50%をタップに加算。`,
+    apply: (S) => { matApply(S, 'hk_lens'); matApply(S, 'ki_kyoushin'); S.allMul *= 4; S.tapFromAuto += 0.5; } },
+  { id: 'f_hoshi', name: '星の雨', tag: 'star', tags: ['star', 'light'], r: 'F', max: 1, mat: ['hk_kiseki', 'ho_futago'],
+    desc: () => `「奇跡の星」「双子星」を内包。流れ星の出現×3、もう一撃の確率+50%。`,
+    apply: (S) => { matApply(S, 'hk_kiseki'); matApply(S, 'ho_futago'); S.starRate *= 3; S.doubleHit += 0.5; } },
 ];
 export const CARD_MAP = Object.fromEntries(CARDS.map((c) => [c.id, c]));
+// 拡張星紋 (一般〜伝説) は初めて転生した後に出現するようになる
+{
+  const first = CARDS.findIndex((c) => c.id === 'hi_kaen');
+  for (let i = first; i < CARDS.length; i++) { const c = CARDS[i]; if (!c.hidden && !c.mat && RARITY[c.r].rank <= 4) c.gate = 1; }
+}
+/** 融合素材の最大Lv効果を適用 */
+function matApply(S, id) { const c = CARD_MAP[id]; c.apply(S, c.max); }
+export const FUSIONS = CARDS.filter((c) => c.mat);
+for (const c of CARDS) if (!c.tags) c.tags = [c.tag];
+
+// ───────────────────────────── 進化・覚醒 ─────────────────────────────
+// 最大Lvの星紋は「進化(真・)」→「覚醒(極・)」できる。属性ごとの特典 × レア度係数。
+export const EVO_NAMES = ['', '真・', '極・'];
+export const EVO_PERK = {
+  fire: { d: (f) => `燃焼ダメージ×${(1 + f).toFixed(1)}、タップ+${Math.round(50 * f)}%`, a: (S, f) => { S.burnMul *= 1 + f; S.tapAdd += 0.5 * f; } },
+  thunder: { d: (f) => `落雷ダメージ×${(1 + f).toFixed(1)}、落雷確率+${Math.round(3 * f)}%`, a: (S, f) => { S.thunderMul *= 1 + f; S.thunderChance += 0.03 * f; } },
+  frost: { d: (f) => `粉砕ダメージ×${(1 + f).toFixed(1)}、凍気の被ダメージ+${f.toFixed(1)}%`, a: (S, f) => { S.shatterMul *= 1 + f; S.frostAmp += 0.01 * f; } },
+  star: { d: (f) => `会心倍率+${(0.4 * f).toFixed(1)}、会心率+${Math.round(3 * f)}%`, a: (S, f) => { S.critDmg += 0.4 * f; S.critChance += 0.03 * f; } },
+  machine: { d: (f) => `衛星DPS×${(1 + f).toFixed(1)}`, a: (S, f) => { S.autoMul *= 1 + f; } },
+  wealth: { d: (f) => `光子獲得×${(1 + 0.8 * f).toFixed(1)}、強化コスト-5%`, a: (S, f) => { S.goldMul *= 1 + 0.8 * f; S.costMul *= 0.95; } },
+  combo: { d: (f) => `コンボ1につき+${(0.5 * f).toFixed(1)}%、コンボ上限+${Math.round(20 * f)}`, a: (S, f) => { S.comboPer += 0.005 * f; S.comboCap += 20 * f; } },
+  void: { d: (f) => `全ダメージ×${(1 + 0.5 * f).toFixed(2)}`, a: (S, f) => { S.allMul *= 1 + 0.5 * f; } },
+  light: { d: (f) => `全ダメージ×${(1 + 0.4 * f).toFixed(2)}、ボス時間+${f.toFixed(1)}秒`, a: (S, f) => { S.allMul *= 1 + 0.4 * f; S.bossTime += f; } },
+};
+
+// ───────────────────────────── セット効果 (指定の3枚を揃える) ─────────────────────────────
+export const SETS = [
+  { id: 's_rgb', name: '三原色', cards: ['hi_tane', 'ra_seiden', 'hy_shimo'], desc: '燃焼・落雷・粉砕ダメージ×3',
+    apply: (S) => { S.burnMul *= 3; S.thunderMul *= 3; S.shatterMul *= 3; } },
+  { id: 's_tentai', name: '天体観測', cards: ['ho_matataki', 'ho_ryusei', 'hk_kiseki'], desc: '会心率+20%、流れ星の出現+50%',
+    apply: (S) => { S.critChance += 0.2; S.starRate += 0.5; } },
+  { id: 's_koubou', name: '工房', cards: ['ki_eisei', 'ki_overclock', 'ki_shoujun'], desc: '衛星DPS×4',
+    apply: (S) => { S.autoMul *= 4; } },
+  { id: 's_shoukai', name: '商会', cards: ['to_hiroi', 'to_negiri', 'to_risoku'], desc: '光子獲得×4、強化コスト×0.7',
+    apply: (S) => { S.goldMul *= 4; S.costMul *= 0.7; } },
+  { id: 's_gakudan', name: '楽団', cards: ['re_rhythm', 're_rendan', 're_nekkyo'], desc: 'コンボの効果×1.5、ラッシュ時間+3秒',
+    apply: (S) => { S.comboPer *= 1.5; S.rushDur += 3; } },
+  { id: 's_keiyaku', name: '契約者', cards: ['ko_keiyaku', 'ko_chi', 'ko_boshoku'], desc: '全ダメージ×5',
+    apply: (S) => { S.allMul *= 5; } },
+  { id: 's_toudai', name: '灯台', cards: ['hk_kenma', 'hk_suna', 'hk_fukutsu'], desc: 'タップダメージ×3、最大ライフ+1',
+    apply: (S) => { S.tapMul *= 3; S.lives += 1; } },
+  { id: 's_arashi', name: '嵐', cards: ['ra_rensa', 'ra_raiun', 'ki_jiritsu'], desc: '落雷ダメージ×3、雷雲の間隔-30%',
+    apply: (S) => { S.thunderMul *= 3; if (S.thunderCloud) S.thunderCloud *= 0.7; } },
+  { id: 's_gokkan', name: '極寒', cards: ['hy_eikyu', 'hy_kogoe', 'hy_zero'], desc: '凍気の最大スタック+10、粉砕ダメージ×4',
+    apply: (S) => { S.frostMax += 10; S.shatterMul *= 4; } },
+  { id: 's_gouen', name: '業炎', cards: ['hi_goka', 'hi_ensho', 'hi_kokuin'], desc: '燃焼の最大スタック+10、燃焼ダメージ×4',
+    apply: (S) => { S.burnMax += 10; S.burnMul *= 4; } },
+  { id: 's_renkin', name: '錬金術師', cards: ['to_renkin', 'ho_chosinsei', 'to_ougon'], desc: '錬金術の獲得量×3、会心率+10%',
+    apply: (S) => { S.alchemy *= 3; S.critChance += 0.1; } },
+  { id: 's_hoshiyomi', name: '星詠み', cards: ['ho_hoshiyomi', 'ho_futago', 'ho_seiza'], desc: 'もう一撃の確率+25%、会心倍率×1.5',
+    apply: (S) => { S.doubleHit += 0.25; S.critDmgMul *= 1.5; } },
+];
 
 // ───────────────────────────── シナジー ─────────────────────────────
 export const SYNERGY = {
@@ -445,9 +770,31 @@ export const ZONES = [
   { name: '虚空の果て', hue: 300, hue2: 240, boss: '虚空の王',
     enemies: ['虚の残響', '無貌の影', '終焉の欠片', '星喰い'] },
 ];
+// 深度1000以降は「次元界」のゾーン群になる
+export const ZONES2 = [
+  { name: '次元の狭間', hue: 170, hue2: 220, boss: '狭間の番人',
+    enemies: ['揺らぐ立方体', '位相の影', '折り畳まれた星', '次元の泡'] },
+  { name: '鏡面宇宙', hue: 320, hue2: 200, boss: '反転の女王',
+    enemies: ['鏡写しの虚晶', '逆さ月', '映し身', '虚像の騎士'] },
+  { name: '時の墓標', hue: 40, hue2: 300, boss: '時喰らいの龍',
+    enemies: ['止まった秒針', '砂時計の亡霊', '永劫の残響', '過去の欠片'] },
+  { name: '創世の炉', hue: 50, hue2: 0, boss: '始原の巨神',
+    enemies: ['原初の火花', '星の胎児', '光の種子', '銀河の卵'] },
+];
 const ROMAN = ['', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ', 'Ⅵ', 'Ⅶ', 'Ⅷ', 'Ⅸ', 'Ⅹ'];
 export function zoneOf(depth) {
   const zi = Math.floor((depth - 1) / 10);
+  if (zi >= 100) {
+    const zj = zi - 100;
+    const base = ZONES2[zj % ZONES2.length];
+    const cycle = Math.floor(zj / ZONES2.length);
+    return {
+      index: zi, cycle, dim: true,
+      name: cycle > 0 ? `${base.name}・${cycle + 1}` : base.name,
+      hue: (base.hue + cycle * 37) % 360, hue2: (base.hue2 + cycle * 37) % 360,
+      boss: base.boss, enemies: base.enemies, baseIndex: (zj % ZONES2.length) + 4,
+    };
+  }
   const base = ZONES[zi % ZONES.length];
   const cycle = Math.floor(zi / ZONES.length);
   return {
@@ -469,15 +816,15 @@ export const ACHIEVEMENTS = [
   { id: 'd150', name: '星海の覇者', desc: '深度150に到達', reward: 8000, check: (m) => m.best >= 150 },
   { id: 'd200', name: '虚空を越えて', desc: '深度200に到達', reward: 50000, check: (m) => m.best >= 200 },
   { id: 'd300', name: '無量の果て', desc: '深度300に到達', reward: 1e6, check: (m) => m.best >= 300 },
-  { id: 'h_man', name: '万の閃光', desc: '1撃で1万ダメージ', reward: 5, check: (m) => L(m).maxHit >= 1e4 },
-  { id: 'h_oku', name: '億の閃光', desc: '1撃で1億ダメージ', reward: 20, check: (m) => L(m).maxHit >= 1e8 },
-  { id: 'h_cho', name: '兆の閃光', desc: '1撃で1兆ダメージ', reward: 60, check: (m) => L(m).maxHit >= 1e12 },
-  { id: 'h_kei', name: '京の閃光', desc: '1撃で1京ダメージ', reward: 200, check: (m) => L(m).maxHit >= 1e16 },
-  { id: 'h_gai', name: '垓の閃光', desc: '1撃で1垓ダメージ', reward: 600, check: (m) => L(m).maxHit >= 1e20 },
-  { id: 'h_ko', name: '溝の閃光', desc: '1撃で1溝ダメージ', reward: 3000, check: (m) => L(m).maxHit >= 1e32 },
-  { id: 'h_goku', name: '極の閃光', desc: '1撃で1極ダメージ', reward: 2e4, check: (m) => L(m).maxHit >= 1e48 },
-  { id: 'h_fuka', name: '不可思議', desc: '1撃で1不可思議ダメージ', reward: 2e5, check: (m) => L(m).maxHit >= 1e64 },
-  { id: 'h_muryo', name: '無量大数', desc: '1撃で1無量大数ダメージ', reward: 1e6, check: (m) => L(m).maxHit >= 1e68 },
+  { id: 'h_man', name: '万の閃光', desc: '1撃で1万ダメージ', reward: 5, check: (m) => lg(L(m).maxHit) >= 4 },
+  { id: 'h_oku', name: '億の閃光', desc: '1撃で1億ダメージ', reward: 20, check: (m) => lg(L(m).maxHit) >= 8 },
+  { id: 'h_cho', name: '兆の閃光', desc: '1撃で1兆ダメージ', reward: 60, check: (m) => lg(L(m).maxHit) >= 12 },
+  { id: 'h_kei', name: '京の閃光', desc: '1撃で1京ダメージ', reward: 200, check: (m) => lg(L(m).maxHit) >= 16 },
+  { id: 'h_gai', name: '垓の閃光', desc: '1撃で1垓ダメージ', reward: 600, check: (m) => lg(L(m).maxHit) >= 20 },
+  { id: 'h_ko', name: '溝の閃光', desc: '1撃で1溝ダメージ', reward: 3000, check: (m) => lg(L(m).maxHit) >= 32 },
+  { id: 'h_goku', name: '極の閃光', desc: '1撃で1極ダメージ', reward: 2e4, check: (m) => lg(L(m).maxHit) >= 48 },
+  { id: 'h_fuka', name: '不可思議', desc: '1撃で1不可思議ダメージ', reward: 2e5, check: (m) => lg(L(m).maxHit) >= 64 },
+  { id: 'h_muryo', name: '無量大数', desc: '1撃で1無量大数ダメージ', reward: 1e6, check: (m) => lg(L(m).maxHit) >= 68 },
   { id: 'c50', name: 'リズムに乗って', desc: '最大コンボ50', reward: 5, check: (m) => L(m).maxCombo >= 50 },
   { id: 'c200', name: '止まらない指先', desc: '最大コンボ200', reward: 25, check: (m) => L(m).maxCombo >= 200 },
   { id: 'c500', name: '連撃の極み', desc: '最大コンボ500', reward: 100, check: (m) => L(m).maxCombo >= 500 },
@@ -498,7 +845,30 @@ export const ACHIEVEMENTS = [
   { id: 'r5', name: '再び灯る', desc: 'ランを5回終える', reward: 15, check: (m) => L(m).runs >= 5 },
   { id: 'r30', name: '輪廻の光', desc: 'ランを30回終える', reward: 150, check: (m) => L(m).runs >= 30 },
   { id: 'cores', name: '万象の核', desc: '全ての核を解放する', reward: 5000, check: (m) => m.best >= 100 },
+  // ── 大型アップデートで追加 ──
+  { id: 'd500', name: '深淵の底', desc: '深度500に到達', reward: 1e9, check: (m) => m.best >= 500 },
+  { id: 'd1000', name: '千層の彼方', desc: '深度1000に到達', reward: 1e15, check: (m) => m.best >= 1000 },
+  { id: 'd2000', name: '果てなき光', desc: '深度2000に到達', reward: 1e25, check: (m) => m.best >= 2000 },
+  { id: 'h_e100', name: '百桁の閃光', desc: '1撃で10の100乗ダメージ', reward: 1e7, check: (m) => lg(L(m).maxHit) >= 100 },
+  { id: 'h_e308', name: '限界突破', desc: '1撃で10の308乗ダメージ(計算機の限界を超える)', reward: 1e12, check: (m) => lg(L(m).maxHit) >= 308 },
+  { id: 'h_e1000', name: '千桁の閃光', desc: '1撃で10の1000乗ダメージ', reward: 1e20, check: (m) => lg(L(m).maxHit) >= 1000 },
+  { id: 'p1', name: '輪廻の始まり', desc: '初めて転生する', reward: 100, check: (m) => (L(m).pc[1] || 0) >= 1 },
+  { id: 'p1x10', name: '輪廻を巡る者', desc: '転生を累計10回行う', reward: 1e4, check: (m) => (L(m).pc[1] || 0) >= 10 },
+  { id: 'p2', name: '目覚め', desc: '初めて覚醒する', reward: 1e5, check: (m) => (L(m).pc[2] || 0) >= 1 },
+  { id: 'p3', name: '理の外へ', desc: '初めて超越する', reward: 1e8, check: (m) => (L(m).pc[3] || 0) >= 1 },
+  { id: 'p4', name: '次元の旅人', desc: '初めて次元昇華する', reward: 1e12, check: (m) => (L(m).pc[4] || 0) >= 1 },
+  { id: 'p5', name: '創世記', desc: '初めて創世する', reward: 1e20, check: (m) => (L(m).pc[5] || 0) >= 1 },
+  { id: 'myth', name: '神話との邂逅', desc: '神話以上の星紋を獲得', reward: 1e5, check: (m) => L(m).myth >= 1 },
+  { id: 'evo1', name: '真なる紋', desc: '星紋を進化させる', reward: 500, check: (m) => L(m).evo >= 1 },
+  { id: 'evo2', name: '極みへ', desc: '星紋を覚醒させる', reward: 1e5, check: (m) => L(m).awaken >= 1 },
+  { id: 'fuse', name: '錬成', desc: '融合星紋を獲得', reward: 1e5, check: (m) => L(m).fusion >= 1 },
+  { id: 'set1', name: '揃いの紋', desc: 'セット効果を発動させる', reward: 200, check: (m) => L(m).sets >= 1 },
+  { id: 'hid1', name: '秘されしもの', desc: '隠し星紋を発見する', reward: 1000, check: (m) => L(m).hidden >= 1 },
+  { id: 'cx50', name: '星紋学者', desc: '図鑑の収集率50%', reward: 1e5, check: (m) => L(m).codexPct >= 0.5 },
+  { id: 'cx100', name: '完全なる図鑑', desc: '図鑑の収集率100%', reward: 1e20, check: (m) => L(m).codexPct >= 1 },
+  { id: 'chal1', name: '試練に挑む者', desc: '試練を1つ達成する', reward: 1e9, check: (m) => L(m).chal >= 1 },
+  { id: 'chal8', name: '全ての試練', desc: '全ての試練を1段階以上達成する', reward: 1e15, check: (m) => L(m).chalKinds >= 8 },
 ];
 
-export const TIER_NAMES = ['', '会心', '超会心', '極会心', '神会心', '天元突破', '無量会心', '無量会心', '無量会心'];
-export const TIER_COLORS = ['#ffffff', '#ffe14d', '#ff9a2e', '#ff3d7f', '#c06bff', '#4df0ff', '#ffffff', '#ffffff', '#ffffff'];
+export const TIER_NAMES = ['', '会心', '超会心', '極会心', '神会心', '天元突破', '無量会心', '那由他会心', '不可思議会心', '超越会心', '創世会心'];
+export const TIER_COLORS = ['#ffffff', '#ffe14d', '#ff9a2e', '#ff3d7f', '#c06bff', '#4df0ff', '#ffffff', '#ffffff', '#ffffff', '#ffffff', '#ffffff'];
