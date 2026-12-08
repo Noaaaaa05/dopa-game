@@ -255,7 +255,7 @@ class App {
       snd.starAppear();
       setTimeout(() => {
         const b = document.getElementById('battle').getBoundingClientRect();
-        ui.hint('star', '流れ星が出現！ 画面を横切る星をタップで捕まえるとボーナス', { left: b.left + b.width / 2 - 1, top: b.top + b.height * 0.62, width: 2, height: 2 }, 'center', 4000);
+        ui.hint('star', '流れ星が出現！ 画面を横切る星をタップで捕まえるとボーナス', { left: b.left + b.width / 2 - 1, top: b.top + b.height * 0.4, width: 2, height: 2 }, 'center', 4000);
       }, 600);
     });
     g.on('starCatch', ({ kind, amount }) => {
