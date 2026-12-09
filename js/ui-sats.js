@@ -120,7 +120,7 @@ export const SatUI = {
         const d = ART_MAP[eq[i]];
         return `<button class="ar-slot ${d ? 'on' : ''}" data-rm="${d ? d.id : ''}" style="--ac:${d ? d.color : 'rgba(255,255,255,.2)'}">${d ? icon(d.icon) : '+'}<small>${d ? d.name : '空き'}</small></button>`;
       }).join('')}</div>
-      <p class="bs-p">装備した必殺技は戦闘画面の下のボタンで発動できる。ボス戦ではボスの能力 (時間耐性・割合耐性・封印) に注意。${auto ? '' : '研究「自動詠唱」で条件付きの自動発動が使える。'}</p>`;
+      <p class="bs-p">装備した必殺技は戦闘画面の下のボタンで発動できる。ボス戦ではボスの能力 (時間耐性・割合耐性・封印) に注意。${auto ? '<br>自動発動: 即時=使えるようになったらすぐ / ボス戦=ボス戦の間 / 残り半分=ボスの制限時間が半分を切ったら / 特殊ボス=特殊ボス戦の間。' : '研究「自動詠唱」で条件付きの自動発動が使える。'}</p>`;
       html += '<div class="sl">';
       const S = g.S;
       for (const d of ARTS) {
@@ -134,12 +134,13 @@ export const SatUI = {
           <span class="sl-ico">${icon(d.icon)}</span>
           <div class="sl-main"><b>${o.ev ? '極・' : ''}${d.name}</b><small>Lv${o.lv}/${ART_MAX} ・ クールタイム${Math.round(artCd(d, o, S))}秒${d.once ? ' ・ ボス1体に1回' : ''}</small>
             <p>${d.d(artPow(o, null))}</p>
-            ${auto && on ? `<div class="seg ar-cond" data-c="${d.id}">${ART_CONDS.map(([k, t]) => `<button data-v="${k}" class="${cond === k ? 'active' : ''}">${t}</button>`).join('')}</div>` : ''}</div>
+          </div>
           <div class="sl-btns">
             <button class="btn ${on ? 'ghost' : 'primary'} sl-b" data-t="${d.id}">${on ? '外す' : '装備'}</button>
             ${mx ? (o.ev ? '<span class="sl-max">最大</span>' : `<button class="btn gold sl-b" data-e="${d.id}" ${g.hasMat('awk', ec.awk) && g.hasMat('prism', ec.prism) ? '' : 'disabled'}><span>進化</span><small>覚醒石${ec.awk}・光晶${ec.prism}</small></button>`)
               : `<button class="btn ghost sl-b" data-l="${d.id}" ${g.hasMat('dust', lc.dust) && g.hasMat('prism', lc.prism) ? '' : 'disabled'}><span>強化</span><small>星屑${fmt(lc.dust)}・光晶${lc.prism}</small></button>`}
-          </div></div>`;
+          </div>
+          ${auto && on ? `<div class="ar-auto"><small>自動発動</small><div class="seg ar-cond" data-c="${d.id}">${ART_CONDS.map(([k, t]) => `<button data-v="${k}" class="${cond === k ? 'active' : ''}">${t}</button>`).join('')}</div></div>` : ''}</div>`;
       }
       html += '</div>';
       const unk = ARTS.filter((d) => !m.arts.own[d.id]);

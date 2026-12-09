@@ -88,6 +88,7 @@ const P = {
   preset: '<rect x="4" y="4" width="16" height="5" rx="1.5"/><rect x="4" y="11" width="16" height="4" rx="1.5" opacity=".7"/><rect x="4" y="17" width="16" height="3.5" rx="1.5" opacity=".45"/>',
   raid: '<path d="M3 20l4-9 5 3 5-3 4 9z" fill="currentColor" fill-opacity=".15"/><path d="M7 11L5 4l4.5 4L12 3l2.5 5L19 4l-2 7"/><circle cx="9.5" cy="15" r="1" fill="currentColor"/><circle cx="14.5" cy="15" r="1" fill="currentColor"/>',
   seal: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
+  key: '<circle cx="8" cy="14" r="4.5"/><path d="M11.2 10.8L20 2M16.5 5.5l2.5 2.5M14 8l2 2"/>',
   sparkle: '<path d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6z" fill="currentColor" fill-opacity=".3"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" fill="currentColor"/>',
 };
 

@@ -5,6 +5,7 @@ import { newMeta, newLayerState, defaultAuto } from './game.js';
 const KEY = 'lumina-break-save-v1';      // 互換性のためキー名は据え置き (中身は v2)
 const BACKUP = 'lumina-break-save-v1-bak';
 const PRE2 = 'lumina-break-save-v1-pre2'; // v1 → v2 移行前の原本 (念のため保管)
+const PRE3 = 'lumina-break-save-v1-pre3'; // v2 → v3 移行前の原本
 export const SAVE_VERSION = 3;
 
 export function defaultSettings() {
@@ -79,6 +80,8 @@ export function migrateMeta(raw) {
   if (!obj(m.arts.cond)) m.arts.cond = {};
   if (!obj(m.area.clr)) m.area.clr = {};
   if (!obj(m.area.best)) m.area.best = {};
+  // v2 以前の記録はすべて原初宇宙でのもの
+  if (!(raw && raw.area) && !(m.area.best.origin > 0)) m.area.best.origin = num(m.best);
   m.pact.on = arr(m.pact.on);
   m.lab.q = arr(m.lab.q).filter((q) => q && typeof q.id === 'string');
   if (!obj(m.lab.done)) m.lab.done = {};
@@ -150,7 +153,8 @@ export function load() {
     try {
       const d = parse(raw);
       const out = fromParsed(d);
-      if ((d.v || 1) < SAVE_VERSION) { try { if (!ls.getItem(PRE2)) ls.setItem(PRE2, raw); } catch (e) { /* noop */ } }
+      const fromV = d.v || 1;
+      if (fromV < SAVE_VERSION) { const pk = fromV < 2 ? PRE2 : PRE3; try { if (!ls.getItem(pk)) ls.setItem(pk, raw); } catch (e) { /* noop */ } }
       if (key === BACKUP) out.restored = true;
       return out;
     } catch (e) {

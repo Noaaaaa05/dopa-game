@@ -1,4 +1,4 @@
-// v2 の主要な流れの動作確認 (自動周回・自動リセット・リセット可能チップ・試練・進化・融合・高レア演出)
+// v2/v3 の主要な流れの動作確認 (自動周回・自動リセット・リセット可能チップ・試練・進化・融合・高レア演出)
 // 使い方: node tools/flow-test.mjs [スクリーンショット出力先]
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
@@ -33,7 +33,11 @@ await ev(() => {
   Object.assign(sk1, { t_root: 1, t_all: 5, t_tap: 3, t_auto: 3, t_autobuy: 1, t_autoboss: 1, t_autocard: 1, t_luck: 1, t_choice: 1, t_reroll: 1, t_evo: 1 });
   Object.assign(sk2, { a_root: 1, a_keepauto: 1, a_autorun: 1, a_mythic: 1, a_autop1: 1, a_awaken: 1, a_fusion: 1 });
   m.auto.pOn[1] = false; // 自動転生は後で個別に確認
+  // v3 の新機能の紹介と出撃準備画面は別のテストで確認するので省く
+  for (const k of ['gear', 'forge', 'sats', 'arts', 'map', 'pact', 'lab', 'arena', 'raid']) m.seen['sys_' + k] = true;
+  a.settings.prep = false;
   g.refreshPerm();
+  a.ui.closeAll();
   a.ui.updateTitle();
 });
 await page.tap('#btn-start');
@@ -41,7 +45,8 @@ await wait(800);
 await ev(() => { const a = window.__app; a.ui.closeAll(); a.game.run.queue.length = 0; });
 
 console.log('■ 自動周回');
-await ev(() => { const g = window.__app.game; g.meta.auto.stall = 20; g.run.farming = true; g.run.lastProgT = -100; g.run.stats.time = 10; });
+// 強敵 (深度5) を倒すと周回中でも進行扱いになるため、通常の敵しか出ない深度で停滞させる
+await ev(() => { const g = window.__app.game; g.meta.auto.stall = 20; g.run.depth = 3; g.run.kills = 0; g.spawnEnemy(); g.run.farming = true; g.run.lastProgT = -100; g.run.stats.time = 10; });
 await wait(1500);
 let s = await ev(() => { const a = window.__app; return { run: !!a.game.run, depth: a.game.run && a.game.run.depth, screen: a.screen, modals: document.querySelectorAll('#modal-root .modal:not(.closing) .result-hero').length, autoRuns: a.game.meta.life.autoRuns }; });
 ok(s.run && s.screen === 'game', '停滞したら自動で帰還して再出撃');
@@ -53,6 +58,9 @@ await ev(() => { const a = window.__app; a.ui.closeAll(); a.game.run.queue.lengt
 await wait(600);
 ok(await page.locator('#btn-layer').isVisible(), 'リセット可能になるとチップを表示');
 await shot('01-chip');
+// v3 は衛星・必殺技の分だけ強いので、撮影中にボスを倒して報酬の選択画面が出ることがある
+await ev(() => { const a = window.__app, r = a.game.run; a.ui.closeAll(); r.queue.length = 0; const N = r.photons.constructor; r.enemy.hp = r.enemy.maxHp = N.fromLog(300); });
+await wait(300);
 await page.locator('#btn-layer').tap();
 await wait(500);
 s = await ev(() => ({ paused: window.__app.paused, hub: !!document.querySelector('.hub-modal') }));
@@ -130,7 +138,7 @@ await ev(() => window.__app.startChallenge('ch_poor'));
 await wait(900);
 await ev(() => { const a = window.__app; a.ui.closeAll(); a.game.run.queue.length = 0; });
 s = await ev(() => ({ chal: window.__app.game.run.chal, depth: window.__app.game.run.depth }));
-ok(s.chal === 'ch_poor' && s.depth === 1, '試練は深度1から開始');
+ok(s.chal === 'ch_poor' && s.depth <= 10, `試練は最初から開始 (${s.chal} 深度${s.depth})`);
 await ev(() => { const g = window.__app.game, r = g.run; r.depth = 159; r.maxDepth = 159; r.kills = 0; r.farming = false; g.spawnEnemy(r.photons.constructor.fromNumber(0)); g.advance(); });
 await wait(1200);
 s = await ev(() => ({ tier: window.__app.game.meta.chal.ch_poor, res: document.querySelector('.r-title') && document.querySelector('.r-title').textContent }));

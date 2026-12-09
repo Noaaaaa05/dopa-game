@@ -222,7 +222,7 @@ export const V3 = {
       case 'gravity': {
         if (!(e.ab && e.ab.pctRes)) {
           const f = e.sp ? 1 / 50 : boss ? 1 / 10 : 1;
-          base = Math.max(base, e.maxHp.l + LOG(u.p * f));
+          base = Math.max(base, Math.min(e.maxHp.l + LOG(u.p * f), base + PCT_CAP));
         }
         break;
       }
@@ -418,7 +418,7 @@ export const V3 = {
     const dx = m.dex.boss[b.id] || (m.dex.boss[b.id] = { k: 0, t: 0, f: Date.now() });
     const first = dx.k === 0;
     dx.k++;
-    const time = r.spT;
+    const time = Math.max(0.1, Math.round(r.spT * 10) / 10); // 一撃で倒しても 0 秒にはしない
     if (time > 0 && (!dx.t || time < dx.t)) dx.t = Math.round(time * 10) / 10;
     m.life.spKills = (m.life.spKills || 0) + 1;
     m.life.spByKind[b.kind] = (m.life.spByKind[b.kind] || 0) + 1;
@@ -905,6 +905,8 @@ export const V3 = {
 
 // ───────────── 必殺技の効果 ─────────────
 const bossTarget = (g) => { const e = g.run.enemy; return e && e.type === 'boss'; };
+/** 割合ダメージは自分の火力の 100 倍まで (深度に関係なく倒せてしまうのを防ぐ) */
+export const PCT_CAP = 2;
 const pctHit = (g, nonBoss, boss, sp) => {
   const e = g.run.enemy;
   if (!e) return false;
@@ -924,7 +926,7 @@ export const ART_FX = {
   a_focus: (g, p) => { g.run.focusT = 6 + 2 * p; },
   a_rapid: (g, p) => { const n = Math.round(25 + 5 * p); for (let i = 0; i < n; i++) { if (!g.run || !g.canAct()) break; g.tap(true); } },
   a_alch: (g, p) => { g.addGold(g.killReward('normal').mul(120 * p), 'art'); },
-  a_gravity: (g, p) => { const pc = pctHit(g, 0.25, 0.02, 0.005); g.deal(Math.max(g.artLog(20 * p), pc), 'art', 0); },
+  a_gravity: (g, p) => { const own = g.artLog(20 * p); g.deal(Math.max(own, Math.min(pctHit(g, 0.25, 0.02, 0.005), own + PCT_CAP)), 'art', 0); },
   a_weak: (g, p) => { g.run.weakT = 8; g.run.weakMul = 10 * p; },
   a_finale: (g, p) => { const t = g.rollTier(g.critChanceNow()); g.onCrit(t); g.deal(g.artLog(2000 * p) + g.critLog(t), 'art', t); },
   a_inferno: (g, p) => {
@@ -946,10 +948,11 @@ export const ART_FX = {
   a_void: (g) => {
     const e = g.run.enemy;
     if (!e) return false;
-    if (e.type !== 'boss') { g.deal(e.hp.l + 0.01, 'art', 0); return; }
+    const own = g.artLog(50);
+    if (e.type !== 'boss') { g.deal(Math.min(e.hp.l + 0.01, own + PCT_CAP + 1), 'art', 0); return; }
     const pc = pctHit(g, 1, 0.03, 0.01);
     if (pc === -Infinity) return false;
-    g.deal(pc, 'art', 0);
+    g.deal(Math.min(pc, own + PCT_CAP), 'art', 0);
   },
   a_resonance: (g, p) => { let t = 0; for (const k in (g.synTiers || {})) t += g.synTiers[k]; g.deal(g.artLog(10 * p * (1 + t)), 'art', 0); },
   a_unseal: (g) => { g.run.sealT = 0; const e = g.run.enemy; if (e) e.sealT = 0; g.addRush(50); },
@@ -959,7 +962,7 @@ export const ART_FX = {
     if (!e) return false;
     if (e.ab && e.ab.pctRes) return false;
     const f = e.sp ? 0.04 : e.type === 'boss' ? 0.1 : 0.5;
-    g.deal(e.hp.l + Math.log10(f), 'art', 0);
+    g.deal(Math.min(e.hp.l + Math.log10(f), g.artLog(50) + PCT_CAP), 'art', 0);
   },
   a_rewind: (g, p) => {
     const r = g.run, e = r.enemy;

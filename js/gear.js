@@ -374,29 +374,57 @@ export function itemName(it) {
   return (it.aw ? '覚醒・' : it.ev === 2 ? '極・' : it.ev === 1 ? '真・' : '') + b.name;
 }
 
+/** 装備の倍率 (主能力と倍率系の追加能力の合計) の上限 (log10)。
+ *  装備は拾った深度に比例して強くなるため、上限が無いと「深く潜る → 強い装備 → さらに深く」が際限なく続いてしまう。
+ *  上限は装備レベルが示す深度の敵HPの 20% (+10倍) で、深く潜るほど上がる。 */
+export const GEAR_CAP_F = 0.2;
+export function gearCapLog(il) { return 1 + GEAR_CAP_F * hpLog(Math.max(1, il)); }
+const GEAR_LG_KEYS = ['lgTap', 'lgAll', 'lgCritAdd', 'lgGold', 'lgCore', 'lgAuto', 'satPow', 'artPow', 'lgElemAdd'];
+/** 装備の倍率系の合計と上限。S を渡すと倍率以外の追加能力・固有能力も S に適用する */
+function gearLg(list, half, S) {
+  const T = { bossDmgMul: 1 };
+  for (const k of GEAR_LG_KEYS) T[k] = 0;
+  let il = 1;
+  const sets = {};
+  for (const it of list) {
+    const b = GEAR_MAP[it.b];
+    if (!b) continue;
+    il = Math.max(il, it.il || 1);
+    const v = mainLog(it) * half;
+    const sl = b.slot;
+    if (sl === 'weapon') T.lgTap += v;
+    else if (sl === 'crown') T.lgAll += v;
+    else if (sl === 'ring') T.lgCritAdd += v;
+    else if (sl === 'amulet') T.lgGold += v;
+    else if (sl === 'relic') T.lgCore += v;
+    else if (sl === 'engine') T.lgAuto += v;
+    for (const a of it.a) { const d = AFF_MAP[a[0]]; if (d && d.lg) d.a(T, affVal(it, a), a[2]); else if (d && S) d.a(S, affVal(it, a), a[2]); }
+    if (S) { const u = UNI[b.u]; if (u) u[1](S, uniPot(it)); }
+    if (b.set) sets[b.set] = (sets[b.set] || 0) + 1;
+  }
+  const boss = Math.log10(Math.max(1, T.bossDmgMul));
+  const dmg = Math.max(T.lgTap + T.lgAll + T.lgCritAdd + boss + T.lgElemAdd, T.lgAuto + T.lgAll + T.satPow + boss + T.lgElemAdd, T.artPow + T.lgTap + T.lgAll + boss);
+  const eco = Math.max(T.lgGold, T.lgCore);
+  const cap = gearCapLog(il);
+  return { T, boss, sets, dmg, eco, cap, kD: dmg > cap ? cap / dmg : 1, kE: eco > cap ? cap / eco : 1 };
+}
+/** 装備中の倍率と上限 (画面表示用) */
+export function gearCapInfo(meta) {
+  const list = SLOTS.map((s) => equipped(meta, s.id)).filter(Boolean);
+  const x = gearLg(list, 1, null);
+  return { dmg: x.dmg, eco: x.eco, cap: x.cap, capped: x.kD < 1 || x.kE < 1 };
+}
 /** 装備の効果を S (ラン中のステータス) に適用。o.items: 装備の代わりに使う一時的な装備 / o.half: 主能力半減 (契約)
  *  返り値: 発動中のセット [{id, n, t}] */
 export function applyGear(meta, S, o = {}) {
   const g = meta.gear;
   if (!g) return [];
-  const sets = {};
   const list = o.items || SLOTS.map((s) => equipped(meta, s.id)).filter(Boolean);
-  const half = o.half ? 0.5 : 1;
-  for (const it of list) {
-    const b = GEAR_MAP[it.b];
-    if (!b) continue;
-    const v = mainLog(it) * half;
-    const sl = b.slot;
-    if (sl === 'weapon') S.lgTap += v;
-    else if (sl === 'crown') S.lgAll += v;
-    else if (sl === 'ring') S.lgCritAdd += v;
-    else if (sl === 'amulet') S.lgGold += v;
-    else if (sl === 'relic') S.lgCore += v;
-    else if (sl === 'engine') S.lgAuto += v;
-    for (const a of it.a) { const d = AFF_MAP[a[0]]; if (d) d.a(S, affVal(it, a), a[2]); }
-    const u = UNI[b.u]; if (u) u[1](S, uniPot(it));
-    if (b.set) sets[b.set] = (sets[b.set] || 0) + 1;
-  }
+  const x = gearLg(list, o.half ? 0.5 : 1, S);
+  const { T, sets, kD, kE } = x;
+  for (const k of GEAR_LG_KEYS) S[k] += T[k] * (k === 'lgGold' || k === 'lgCore' ? kE : kD);
+  if (x.boss > 0) S.bossDmgMul *= 10 ** (x.boss * kD);
+  S.gearCap = { dmg: x.dmg, eco: x.eco, cap: x.cap, kD, kE };
   const out = [];
   for (const id in sets) {
     const st = GSET_MAP[id]; const n = sets[id];

@@ -256,6 +256,16 @@ export const RecordUI = {
     const list = ids.filter((id) => SYS[id]);
     if (!list.length) return;
     const go = { gear: () => this.showGear(), forge: () => this.showGear('forge'), sats: () => this.showSats(), arts: () => this.showArts(), pact: () => this.showPacts(), map: () => this.showMap(), lab: () => this.showLab(), arena: () => this.showArena(), raid: () => this.showArena() };
+    // 一度に複数解放された時 (旧セーブの初回起動など) は1枚にまとめる
+    if (list.length > 1) {
+      const onTitle = this.app.screen === 'title';
+      this.app.sound.unlockFx();
+      const rows = list.map((id) => `<button class="si-row" data-id="${id}" ${onTitle && go[id] ? '' : 'disabled'}><span class="si-ico sm">${icon(SYS[id].icon)}</span><span><b>${SYS[id].name}</b><small>${SYS[id].intro}</small></span></button>`).join('');
+      const api = this.modal({ cls: 'center sys-intro', title: '', head: `<div class="si-ico">${icon('sparkle')}</div><h2>新機能 ${list.length}つ解放</h2>`, body: `<p class="si-p">${onTitle ? '項目をタップすると、その画面を開く。' : 'タイトル画面のタイルからいつでも開ける。'}</p><div class="si-list">${rows}</div>`, foot: [{ text: '閉じる', close: true }] });
+      api.body.querySelectorAll('.si-row:not([disabled])').forEach((b) => b.addEventListener('click', () => { api.close(); go[b.dataset.id](); }));
+      this.app.save();
+      return;
+    }
     const show = (i) => {
       if (i >= list.length) return;
       const s = SYS[list[i]];

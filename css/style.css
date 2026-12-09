@@ -936,6 +936,8 @@ body.ingame .toast.out { animation: toastOutB .3s forwards; }
 @keyframes hexGlow { 50% { filter: drop-shadow(0 0 10px var(--rc)); } }
 .gsets { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; }
 .gset { padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,.035); border-left: 3px solid var(--sc); display: flex; flex-direction: column; gap: 2px; margin: 6px 0; }
+.gcap { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; margin: 6px 0; border-radius: 10px; background: rgba(255,179,92,.08); border: 1px solid rgba(255,179,92,.25); font-size: 11.5px; line-height: 1.5; color: #ffd9a8; }
+.gcap .ico { width: 16px; height: 16px; flex: none; margin-top: 1px; color: #ffb35c; }
 .gset b { font-size: 12px; color: var(--sc); }
 .gset small { font-size: 11px; color: var(--dim); } .gset small.on { color: #e7ecff; }
 .gr-acts { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -1036,7 +1038,9 @@ body.ingame .toast.out { animation: toastOutB .3s forwards; }
 .sl-b { min-height: 34px; padding: 0 10px; font-size: 12px; flex-direction: column; gap: 0; line-height: 1.15; }
 .sl-b small { font-size: 9px; font-weight: 600; opacity: .85; }
 .sl-max { font-size: 11px; color: var(--gold); font-weight: 800; text-align: center; }
-.ar-cond { margin-top: 5px; flex-wrap: wrap; } .ar-cond button { padding: 4px 6px; font-size: 10px; }
+.ar-auto { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.ar-auto > small { flex: none; font-size: 10.5px; color: var(--dim); }
+.ar-cond { flex: 1; display: flex; } .ar-cond button { flex: 1; padding: 6px 2px; font-size: 10.5px; white-space: nowrap; }
 .ar-slots { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .ar-slot { width: 64px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 2px; border-radius: 14px; border: 1.5px dashed rgba(255,255,255,.2); color: var(--dim); font-size: 18px; }
 .ar-slot.on { border: 1.5px solid var(--ac); color: var(--ac); background: color-mix(in srgb, var(--ac) 12%, transparent); }
@@ -1189,6 +1193,13 @@ body.ingame .toast.out { animation: toastOutB .3s forwards; }
 .si-ico { width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 20px; display: grid; place-items: center; color: var(--gold); background: radial-gradient(circle, rgba(255,213,77,.3), rgba(255,213,77,.05)); box-shadow: 0 0 30px rgba(255,213,77,.35); animation: popIn .5s cubic-bezier(.2,.9,.3,1.4) both; }
 .si-ico .ico { width: 34px; height: 34px; }
 .si-p { font-size: 13.5px; line-height: 1.75; color: #dfe6ff; margin: 0 4px 6px; text-align: center; }
+.si-list { display: flex; flex-direction: column; gap: 8px; }
+.si-row { display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); color: inherit; font: inherit; }
+.si-row:not([disabled]):active { background: rgba(255,213,77,.12); }
+.si-row b { display: block; font-size: 14px; color: var(--gold); }
+.si-row small { display: block; font-size: 11.5px; line-height: 1.6; color: #b9c3e6; margin-top: 2px; }
+.si-ico.sm { width: 38px; height: 38px; flex: 0 0 38px; margin: 0; border-radius: 12px; box-shadow: none; animation: none; }
+.si-ico.sm .ico { width: 22px; height: 22px; }
 .r-v3 { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin: 10px 0 0; }
 .r-v3 > span { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.05); font-size: 11px; color: #dfe6ff; }
 .r-v3 .ico { width: 13px; height: 13px; }
@@ -1203,4 +1214,8 @@ body.ingame .toast.out { animation: toastOutB .3s forwards; }
   .gd-ops, .fg-craft { grid-template-columns: repeat(2, 1fr); }
   .gb-hex { width: 46px; height: 51px; }
   .art-btn { width: 42px; height: 42px; }
+  .ar-slots { gap: 5px; }
+  .ar-slot { width: 52px; padding: 7px 1px; }
+  .ar-slot small { max-width: 50px; font-size: 9px; }
+  .ar-auto > small { display: none; }
 }

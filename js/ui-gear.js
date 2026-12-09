@@ -2,13 +2,13 @@
 import {
   SLOTS, SLOT_MAP, GRAR, GR_ORDER, GEAR_MAP, GSET_MAP, MATS, AREA_MAT, INV_CAP, SYNTH, AFF_MAP, UNI,
   mainText, uniText, affText, itemName, power, maxLv, salvageValue, evolveCost, awakenCost, promoteCost, rerollCost, polishCost,
-  reforgeCost, canPay, costText, affSlots, equipped,
+  reforgeCost, canPay, costText, affSlots, equipped, gearCapInfo,
 } from './gear.js';
 import { CORE_MAP } from './data.js';
 import { AREA_MAP } from './world.js';
 import { labLv } from './lab.js';
 import { sysOn } from './unlock.js';
-import { fmt } from './util.js';
+import { fmt, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -85,6 +85,9 @@ export const GearUI = {
       const st = GSET_MAP[id], n = setCount[id];
       setHtml += `<div class="gset" style="--sc:${st.color}"><b>${st.name} (${n})</b>${st.b.map(([need, d]) => `<small class="${n >= need ? 'on' : ''}">${need}: ${d}</small>`).join('')}</div>`;
     }
+    // 装備の倍率の上限 (到達深度で上がる)
+    const cap = gearCapInfo(m);
+    if (cap.capped) setHtml += `<div class="gcap">${icon('seal')}<span>装備の倍率が上限に達している (合計 ×${fmtMulLog(cap.cap)} まで)。上限は装備レベル (拾った深度) が高いほど上がる。</span></div>`;
     const list = gm.inv.filter((it) => o.slotF === 'all' || GEAR_MAP[it.b].slot === o.slotF);
     const sorter = {
       pow: (a, b) => power(b) - power(a),

@@ -109,6 +109,8 @@ class App {
   /** 新しく解放された機能の案内 (タイトル画面で、他の画面が開いていない時) */
   checkSysIntro() {
     if (this.screen !== 'title' || this.ui.modals.length) return;
+    // 解放済みの機能の最初の衛星・必殺技 (旧セーブからの移行時など)。紹介画面が出るので個別の演出は省く
+    this.quietGrant = true; try { this.game.grantStarters(); } finally { this.quietGrant = false; }
     const ids = newlyUnlocked(this.game.meta);
     if (ids.length) this.ui.sysIntro(ids);
   }
@@ -391,10 +393,10 @@ class App {
     g.on('invFull', () => { if (performance.now() - lastInv > 60000) { lastInv = performance.now(); ui.toast('所持品がいっぱい', '弱い装備から自動で分解しました', 'trash', 'info', 2200); } });
     g.on('sat', ({ id, isNew }) => {
       const s = SAT_MAP[id];
-      if (!s) return;
+      if (!s || this.quietGrant) return;
       if (isNew) { snd.rareGet(5); ui.banner(s.name, '新しい衛星', 'gold', 1800); } else ui.toast(s.name, '衛星の欠片 +1', 'sat', 'info', 1400);
     });
-    g.on('artGet', ({ id }) => { const a = ART_MAP[id]; if (!a) return; snd.rareGet(5); ui.banner(a.name, '必殺技を習得', 'gold', 1800); ui.buildArtBar(); });
+    g.on('artGet', ({ id }) => { const a = ART_MAP[id]; if (!a || this.quietGrant) return; snd.rareGet(5); ui.banner(a.name, '必殺技を習得', 'gold', 1800); ui.buildArtBar(); });
     g.on('art', ({ id, auto }) => {
       if (!inGame()) return;
       R().onArt(id);

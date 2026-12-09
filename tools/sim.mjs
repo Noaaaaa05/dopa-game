@@ -3,6 +3,7 @@
 //   node tools/sim.mjs [runs] [tapsPerSec]          … 星図のみの周回 (従来)
 //   FIRST=1 node tools/sim.mjs [runs]                … 初回ランの分布
 //   LAYERS=1 HOURS=60 node tools/sim.mjs             … 多層リセットを含む長期シミュレーション
+//   GEAR=1 (上と併用)                                … 装備の最適化・強化と必殺技の使用も行う (v3)
 import { Game, newMeta, BAL, enemyHpAt } from '../js/game.js';
 import { LAYERS, SKILLS } from '../js/layers.js';
 import { CARD_MAP, UPGRADE_MAP } from '../js/data.js';
@@ -12,6 +13,7 @@ import { N } from '../js/big.js';
 const RUNS = +(process.argv[2] || 12);
 const TPS = +(process.argv[3] || 6);
 const DT = 0.05;
+const GEAR = process.env.GEAR === '1';
 
 function simRun(g, opts = {}) {
   const meta = g.meta;
@@ -41,7 +43,7 @@ function simRun(g, opts = {}) {
     if (r.rushReady) g.startRush();
     if (r.star && r.star.t > 0.3 && Math.random() < 0.02) g.catchStar();
     buyAcc += dt;
-    if (buyAcc > 0.5) { buyAcc = 0; g.autoBuy(); }
+    if (buyAcc > 0.5) { buyAcc = 0; g.autoBuy(); if (GEAR && process.env.NOART !== '1' && g.equippedArts) for (const id of g.equippedArts()) g.castArt(id); }
     if (r.farming) {
       r.farmT += dt;
       if (r.farmT > 25 || (r.farmT > 5 && g.bossWinnable())) { r.farmT = 0; g.challengeBoss(); }
@@ -92,6 +94,7 @@ if (process.env.LAYERS === '1') {
     const s = simRun(g, { stall: 60, dt: 0.1 });
     total += s.t; runs++;
     g.autoSpendMeta();
+    if (GEAR) { g.autoBest(); for (const it of g.meta.gear.inv) if (g.isEquipped(it)) { g.enhance(it, 99); if (g.canEvolve(it)) g.evolve(it); } }
     for (let k = 1; k <= 5; k++) g.autoBuySkills(k);
     // リセット判断 (上位から)
     for (let k = 5; k >= 1; k--) {

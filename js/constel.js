@@ -169,6 +169,14 @@ for (const id in OLD) {
   const b = META_MAP[id];
   STARMAP.push({ ...b, route, ring, lane, kind, pre, any: !!anyPre, legacy: true });
 }
+// 外側のリングほど費用を大きくして、長く伸ばせる強化先にする (序盤で全て揃うと周回の壁が消えてしまうため)
+// 解放に必要な最高深度も外側ほど深くする (1周目の壁が旧版と同程度になるように)
+const COST_K = { branch: [10, 1.1], upper: [1e4, 1.4], special: [1e8, 1.3], final: [1e14, 1], cross: [1e10, 1] };
+const REQ_K = { upper: 550, special: 800, final: 1100, cross: 700 };
+for (const n of NEW) {
+  const k = COST_K[n.kind]; if (k) { n.base *= k[0]; if (n.growth > 1) n.growth *= k[1]; }
+  if (REQ_K[n.kind]) n.req = Math.max(n.req || 0, REQ_K[n.kind]);
+}
 STARMAP.push(...NEW);
 export const SM_MAP = Object.fromEntries(STARMAP.map((n) => [n.id, n]));
 

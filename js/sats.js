@@ -13,7 +13,7 @@ export const SAT_TYPES = {
   thunder: { name: '雷撃型', color: '#ffe14d', icon: 'bolt', d: '命中時に雷撃を誘発する' },
   gold:    { name: '採掘型', color: '#ffc23d', icon: 'gem', d: '命中するたび光子を採掘する' },
   crit:    { name: '照準型', color: '#ff4d6a', icon: 'crit', d: '必ず会心し、会心段階が上がる' },
-  gravity: { name: '重力型', color: '#9a7bff', icon: 'gravity', d: '敵の最大HPの割合ダメージ(ボスには弱い)' },
+  gravity: { name: '重力型', color: '#9a7bff', icon: 'gravity', d: '敵の最大HPの割合ダメージ(ボスには弱い・自分の火力の100倍まで)' },
   shield:  { name: '守護型', color: '#8dffb5', icon: 'shield', d: '編成中、ボスの時間切れからライフを守る' },
   support: { name: '支援型', color: '#fff0a8', icon: 'sparkle', d: '編成中、他の衛星とタップを強化する' },
   drone:   { name: '群機型', color: '#b8c8ff', icon: 'chain', d: '小さな連続攻撃。コンボを保ち属性効果も誘発' },
@@ -74,7 +74,7 @@ export function satDesc(def, o = { lv: 0, ev: 0 }) {
     case 'thunder': return `${Math.min(100, p * 100).toFixed(0)}%の確率で雷撃を誘発`;
     case 'gold': return `命中ごとに敵${p.toFixed(1)}体分の光子`;
     case 'crit': return `必ず会心し、段階+${Math.round(p)}`;
-    case 'gravity': return `最大HPの${(p * 100).toFixed(1)}%ダメージ(ボスは1/10・特殊ボスは1/50)`;
+    case 'gravity': return `最大HPの${(p * 100).toFixed(1)}%ダメージ(ボスは1/10・特殊ボスは1/50・通常の100倍まで)`;
     case 'shield': return `ボスの時間切れを${Math.min(60, p * 100).toFixed(0)}%で防ぐ`;
     case 'support': return `他の衛星のダメージ×${(1 + p).toFixed(2)}、タップ×${(1 + p * 0.5).toFixed(2)}`;
     case 'drone': return `${Math.round(p)}連射。命中ごとにコンボ維持・属性効果`;
@@ -113,7 +113,7 @@ export const ARTS = [
   A('a_focus', '会心の極意', 'crit', '#ffe14d', 45, 'd:100', (p) => `${(6 + 2 * p).toFixed(0)}秒間 会心が必ず発生し段階+2`),
   A('a_rapid', '千手連撃', 'tap', '#9ff3ff', 30, 'd:120', (p) => `一瞬で${Math.round(25 + 5 * p)}回タップする(コンボも伸びる)`),
   A('a_alch', '黄金錬成', 'gem', '#ffc23d', 60, 'd:150', (p) => `敵${Math.round(120 * p)}体分の光子を錬成`),
-  A('a_gravity', '重力崩壊', 'gravity', '#9a7bff', 40, 'd:200', (p) => `最大HPの25%(ボス2%・特殊ボス0.5%)か、タップ×${(20 * p).toFixed(0)}の大きい方`, { pct: true }),
+  A('a_gravity', '重力崩壊', 'gravity', '#9a7bff', 40, 'd:200', (p) => `最大HPの25%(ボス2%・特殊ボス0.5%)か、タップ×${(20 * p).toFixed(0)}の大きい方 (割合はタップ×${(2000 * p).toFixed(0)}まで)`, { pct: true }),
   A('a_weak', '弱点看破', 'target', '#ff8a5c', 50, 'd:250', (p) => `8秒間 敵の被ダメージ×${(10 * p).toFixed(0)}`),
   A('a_finale', '終焉の一撃', 'sword', '#ff5a6e', 150, 'd:400', (p) => `タップダメージ×${(2000 * p).toFixed(0)}の一撃`),
   A('a_inferno', '劫火', 'fire', '#ff6a3d', 35, 'a:crimson', (p) => `燃焼を最大まで重ね、フレア×${(5 * p).toFixed(0)}`),
@@ -121,11 +121,11 @@ export const ARTS = [
   A('a_thor', '雷神降臨', 'bolt', '#ffe14d', 35, 'a:storm', (p) => `雷撃を${Math.round(6 + 2 * p)}回落とす`),
   A('a_overdrive', '過負荷駆動', 'engine', '#7dffb2', 60, 'a:machina', (p) => `${(8 + 2 * p).toFixed(0)}秒間 衛星の攻撃速度×3`),
   A('a_harvest', '星の収穫', 'dust', '#cfe0ff', 120, 'a:aurum', (p) => `星屑を${Math.round(4 * p)}個、まれに光晶を採取`),
-  A('a_void', '虚無', 'eye', '#b47bff', 80, 'a:nebula', () => '通常の敵を消し去る(ボス3%・特殊ボス1%の割合ダメージ)', { pct: true }),
+  A('a_void', '虚無', 'eye', '#b47bff', 80, 'a:nebula', () => '通常の敵を消し去る(タップ×5万まで)。ボスには3%・特殊ボスには1%の割合ダメージ(タップ×5000まで)', { pct: true }),
   A('a_resonance', '共鳴爆発', 'wave', '#ff9df0', 50, 'a:prism', (p) => `シナジー段階の合計+1ごとにタップ×${(10 * p).toFixed(0)}`),
   A('a_unseal', '封印解除', 'seal', '#d7e3ff', 60, 'a:void', () => 'ボスの封印を解き、ラッシュゲージ+50'),
   A('a_mirror', '鏡像', 'compare', '#d7e3ff', 70, 'a:mirror', (p) => `${(8 + 2 * p).toFixed(0)}秒間 タップが2回当たる`),
-  A('a_collapse', '崩壊の律', 'gravity', '#ff8a5c', 100, 'a:collapse', () => '敵の残りHPを半分に(ボス10%・特殊ボス4%)', { pct: true }),
+  A('a_collapse', '崩壊の律', 'gravity', '#ff8a5c', 100, 'a:collapse', () => '敵の残りHPを半分に(ボス10%・特殊ボス4%・タップ×5000まで)', { pct: true }),
   A('a_rewind', '時の巻き戻し', 'history', '#fff4c4', 120, 'a:divine', (p) => `ボスの制限時間+${(8 + p * 2).toFixed(0)}秒(特殊ボスは半分)`, { once: true }),
   A('a_time', '時間停止', 'hourglass', '#9ff3ff', 90, 'a:end', (p) => `${(4 + p).toFixed(1)}秒間ボスの時間を止める(特殊ボスは半分)`, { once: true }),
   A('a_genesis', '創世の光', 'genesis', '#ffffff', 180, 'a:genesis', (p) => `12秒間 全ダメージ×${(100 * p).toFixed(0)}`),
@@ -158,6 +158,6 @@ export function artSlotCount(meta, extra = 0) {
   return Math.min(6, n + extra);
 }
 export const ART_CONDS = [
-  ['off', '手動'], ['ready', '使えたらすぐ'], ['boss', 'ボス戦で'], ['low', 'ボスの残り時間50%以下'], ['sp', '特殊ボスのみ'],
+  ['off', '手動'], ['ready', '即時'], ['boss', 'ボス戦'], ['low', '残り半分'], ['sp', '特殊ボス'],
 ];
 export const lgSafe = (x) => (x > 0 ? lg(x) : -Infinity);

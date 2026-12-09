@@ -5,7 +5,7 @@ import { SAT_MAP, SAT_TYPES, ART_MAP } from './sats.js';
 import { LAB_CATS, RESEARCH, RES_MAP, labLv, labSlots, resCost, resTime, resAvail } from './lab.js';
 import { sysOn, SYS } from './unlock.js';
 import { CORE_MAP } from './data.js';
-import { fmt, fmtTime } from './util.js';
+import { fmt, fmtTime, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
 import { panZoom } from './ui-constel.js';
 
@@ -25,10 +25,12 @@ export const WorldUI = {
     if (!sysOn(m, 'map')) return;
     const release = this.holdPause();
     let sel = m.area.cur && AREA_MAP[m.area.cur] ? m.area.cur : 'origin';
-    const body = h(`<div class="mp"><div class="mp-view"><div class="mp-world" style="width:${MW}px;height:${MH}px"></div></div><div class="mp-info"></div></div>`);
+    const body = h(`<div class="mp"><div class="mp-view"><div class="mp-world" style="width:${MW}px;height:${MH}px"></div><div class="sm-tools"><button class="icon-btn" data-z="in" aria-label="拡大">＋</button><button class="icon-btn" data-z="out" aria-label="縮小">－</button><button class="icon-btn" data-z="fit" aria-label="全体">${icon('map')}</button></div></div><div class="mp-info"></div></div>`);
     const api = this.modal({ cls: 'full mp-modal', head: '<h2>宇宙探索</h2><p class="mp-sub"></p>', body, closeBtn: true, onClose: () => { release(); this.app.save(); this.updateTitle(); } });
     const view = body.querySelector('.mp-view'), world = body.querySelector('.mp-world'), info = body.querySelector('.mp-info');
-    const pz = panZoom(view, world, { min: 0.3, max: 1.4, size: MH, cx: MW / 2, cy: MH / 2 });
+    const pz = panZoom(view, world, { min: 0.16, max: 1.4, size: MH, cx: MW / 2, cy: MH / 2 });
+    const fitAll = () => { const r = view.getBoundingClientRect(); pz.center(MW / 2, MH / 2 + OY / 2, Math.min(r.width / MW, r.height / (MH - OY)) * 0.96); };
+    view.querySelectorAll('[data-z]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); this.app.sound.ui(); if (b.dataset.z === 'in') pz.zoom(1.3); else if (b.dataset.z === 'out') pz.zoom(0.77); else fitAll(); }));
     const vis = (a) => !a.hidden || areaUnlocked(m, a) || (m.area.clr[a.id] || 0) > 0;
     const P = (a) => [a.x, a.y + OY];
     const draw = () => {
@@ -72,10 +74,10 @@ export const WorldUI = {
       ].filter(Boolean).join('・');
       api.el.querySelector('.mp-sub').innerHTML = `出撃先: <b>${AREA_MAP[m.area.cur] ? AREA_MAP[m.area.cur].name : '原初宇宙'}</b> ・ 踏破 ${Object.values(m.area.clr).filter((v) => v > 0).length}/${AREAS.filter(vis).length}`;
       info.innerHTML = `<div class="mp-card" style="--h1:${a.hue};--h2:${a.hue2}">
-        <div class="mp-ch"><span class="mp-ci">${icon(a.icon)}</span><div><b>${a.name}</b><small>${a.endless ? '終わりのない宙域' : `踏破深度 ${a.goal}`}${a.hp ? ` ・ 敵HP×10^${a.hp}${a.endless ? '+深度/50' : ''}` : ''} ・ 最高 ${m.area.best[a.id] || 0}</small></div></div>
+        <div class="mp-ch"><span class="mp-ci">${icon(a.icon)}</span><div><b>${a.name}</b><small>${a.endless ? '終わりのない宙域' : `踏破深度 ${a.goal}`}${a.hp ? ` ・ 敵HP×${fmtMulLog(a.hp)}${a.endless ? ' (深く潜るほど増加)' : ''}` : ''} ・ 最高 ${m.area.best[a.id] || 0}</small></div></div>
         <p>${a.d}</p>
         <div class="mp-rule">${icon('law')}<span><em>宙域ルール</em>${a.rd}</span></div>
-        ${a.hp ? `<div class="mp-rule">${icon('core')}<span><em>宙域報酬</em>星核×10^${(a.hp * 0.5).toFixed(2)}・階層ポイント×10^${(a.hp * 0.12).toFixed(2)}${a.mat ? ` ・ 素材「${MATS[a.mat].name}」` : ''}</span></div>` : ''}
+        ${a.hp ? `<div class="mp-rule">${icon('core')}<span><em>宙域報酬</em>星核×${fmtMulLog(a.hp * 0.5)}・階層ポイント×${fmtMulLog(a.hp * 0.12)}${a.mat ? ` ・ 素材「${MATS[a.mat].name}」` : ''}</span></div>` : ''}
         ${a.enemies ? `<div class="mp-rule">${icon('skull')}<span><em>出現する敵</em>${a.enemies.join('・')} ・ ボス「${a.boss}」</span></div>` : ''}
         ${boss ? `<div class="mp-rule">${icon('raid')}<span><em>宙域の主 (深度50ごと・踏破深度)</em>${(m.dex.boss[boss.id] ? boss.name : '？？？')}<div class="ab-list">${abilList(boss.ab)}</div></span></div>` : ''}
         ${firstRew ? `<div class="mp-rule">${icon('gem')}<span><em>${clr ? '初踏破報酬 (獲得済み)' : '初踏破報酬'}</em>${firstRew}${clr ? ' / 再踏破: 宙域素材10・光晶5' : ''}</span></div>` : ''}
@@ -90,7 +92,7 @@ export const WorldUI = {
       info.querySelector('.mp-card').appendChild(btn);
     };
     draw(); showInfo();
-    requestAnimationFrame(() => { const [x, y] = P(AREA_MAP[sel]); pz.center(x, y, 0.75, false); });
+    requestAnimationFrame(() => { const [x, y] = P(AREA_MAP[sel]); pz.center(x, y - 160, 0.45, false); });
   },
 
   // ───────── 契約 ─────────
@@ -192,7 +194,7 @@ export const WorldUI = {
       const can = g.canEvent();
       const r = g.run;
       const why = !r ? 'ラン中 (メニュー) から挑戦できる' : r.chal ? '試練中は挑戦できない' : r.ev ? '特殊戦の最中' : !can ? 'ボス戦・選択中は挑戦できない' : keys < 1 ? '鍵がありません' : '';
-      let html = `<div class="an-keys">${Array.from({ length: cap }, (_, i) => `<span class="${i < keys ? 'on' : ''}">${icon('seal')}</span>`).join('')}<small>鍵 ${keys}/${cap} ・ ボスを25体倒すごと・特殊ボスの撃破で増える</small></div>
+      let html = `<div class="an-keys">${Array.from({ length: cap }, (_, i) => `<span class="${i < keys ? 'on' : ''}">${icon('key')}</span>`).join('')}<small>鍵 ${keys}/${cap} ・ ボスを25体倒すごと・特殊ボスの撃破で増える</small></div>
         <p class="bs-p">特殊戦は今のランの中で行い、終わると元の深度に戻る。敵の強さは今のランの最高深度に合わせて決まる。${why ? `<br><b class="warn">${why}</b>` : ''}</p>
         <div class="an-row"><span class="an-ico" style="--c:#ffcc4d">${icon('skull')}</span><div><b>ボスラッシュ</b><small>ボスが10連続で現れる。5戦ごとに伝説の魔物。全て倒すと覚醒石と特殊装備。最高 ${m.arena.rushBest || 0}戦</small></div><button class="btn primary" data-k="rush" ${can && keys >= 1 && !why ? '' : 'disabled'}>挑戦</button></div>
         <div class="an-row"><span class="an-ico" style="--c:#ff5f7e">${icon('history')}</span><div><b>無限ボスラッシュ</b><small>倒れるまで続くボス連戦。どこまで進めるかの記録。最高 ${m.arena.infBest || 0}戦</small></div><button class="btn primary" data-k="inf" ${can && keys >= 1 && !why ? '' : 'disabled'}>挑戦</button></div>`;
