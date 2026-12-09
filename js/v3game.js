@@ -119,7 +119,8 @@ export const V3 = {
     // 装備
     const half = r && r.pacts && r.pacts.includes('pc_bind');
     if (sysOn(m, 'gear')) {
-      this.gearSets = r && r.chal === 'ch_rgear' ? applyGear(m, S, { items: r.rg, half }) : applyGear(m, S, { half });
+      const depth = r ? r.maxDepth : 0;
+      this.gearSets = r && r.chal === 'ch_rgear' ? applyGear(m, S, { items: r.rg, half, depth }) : applyGear(m, S, { half, depth });
       for (const gs of this.gearSets) if (gs.n > (m.life.setMax || 0) && gs.t > 0) m.life.setMax = gs.n;
     } else this.gearSets = [];
     // 星辰の共鳴

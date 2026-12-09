@@ -375,13 +375,17 @@ export function itemName(it) {
 }
 
 /** 装備の倍率 (主能力と倍率系の追加能力の合計) の上限 (log10)。
- *  装備は拾った深度に比例して強くなるため、上限が無いと「深く潜る → 強い装備 → さらに深く」が際限なく続いてしまう。
- *  上限は装備レベルが示す深度の敵HPの 20% (+10倍) で、深く潜るほど上がる。 */
-export const GEAR_CAP_F = 0.2;
-export function gearCapLog(il) { return 1 + GEAR_CAP_F * hpLog(Math.max(1, il)); }
+ *  装備はリセットでも残り、拾った深度に比例して強くなる。上限が無いと「深く潜る → 強い装備 → リセット直後から無双」が続いてしまう。
+ *  上限は「今回のランで到達した深度」で決まり、ランの中で深く潜るほど上がる (10 深度ごとに更新)。
+ *  敵HP (の桁数) の平方根に比例させ、序盤は装備がよく効き、終盤は他の強化が主役になるようにしている。
+ *  (敵HPに比例させると、深度ごとの成長と掛け合わさって終盤の到達深度が大きく伸びすぎる) */
+export const GEAR_CAP = { k: 0.9, eco: 0.6 };
+export function gearCapLog(d) { return 1 + GEAR_CAP.k * Math.sqrt(hpLog(Math.max(1, d))); }
+/** 上限の基準深度: 到達深度を 10 単位で切り上げたもの */
+export function gearCapRef(depth) { return Math.max(10, Math.ceil(Math.max(1, depth) / 10) * 10); }
 const GEAR_LG_KEYS = ['lgTap', 'lgAll', 'lgCritAdd', 'lgGold', 'lgCore', 'lgAuto', 'satPow', 'artPow', 'lgElemAdd'];
 /** 装備の倍率系の合計と上限。S を渡すと倍率以外の追加能力・固有能力も S に適用する */
-function gearLg(list, half, S) {
+function gearLg(list, half, S, ref) {
   const T = { bossDmgMul: 1 };
   for (const k of GEAR_LG_KEYS) T[k] = 0;
   let il = 1;
@@ -405,22 +409,25 @@ function gearLg(list, half, S) {
   const boss = Math.log10(Math.max(1, T.bossDmgMul));
   const dmg = Math.max(T.lgTap + T.lgAll + T.lgCritAdd + boss + T.lgElemAdd, T.lgAuto + T.lgAll + T.satPow + boss + T.lgElemAdd, T.artPow + T.lgTap + T.lgAll + boss);
   const eco = Math.max(T.lgGold, T.lgCore);
-  const cap = gearCapLog(il);
-  return { T, boss, sets, dmg, eco, cap, kD: dmg > cap ? cap / dmg : 1, kE: eco > cap ? cap / eco : 1 };
+  // 基準深度が無いとき (ラン外) は装備レベルで代用する
+  const cap = gearCapLog(ref > 0 ? ref : il);
+  const capE = cap * GEAR_CAP.eco;
+  return { T, boss, sets, dmg, eco, cap, capE, kD: dmg > cap ? cap / dmg : 1, kE: eco > capE ? capE / eco : 1 };
 }
-/** 装備中の倍率と上限 (画面表示用) */
-export function gearCapInfo(meta) {
+/** 装備中の倍率と上限 (画面表示用)。depth: 今のランの到達深度 (ラン外なら省略) */
+export function gearCapInfo(meta, depth = 0) {
   const list = SLOTS.map((s) => equipped(meta, s.id)).filter(Boolean);
-  const x = gearLg(list, 1, null);
-  return { dmg: x.dmg, eco: x.eco, cap: x.cap, capped: x.kD < 1 || x.kE < 1 };
+  const ref = depth > 0 ? gearCapRef(depth) : 0;
+  const x = gearLg(list, 1, null, ref);
+  return { dmg: x.dmg, eco: x.eco, cap: x.cap, ref, capped: x.kD < 1 || x.kE < 1 };
 }
 /** 装備の効果を S (ラン中のステータス) に適用。o.items: 装備の代わりに使う一時的な装備 / o.half: 主能力半減 (契約)
- *  返り値: 発動中のセット [{id, n, t}] */
+ *  o.depth: 今のランの到達深度 (上限の基準)。返り値: 発動中のセット [{id, n, t}] */
 export function applyGear(meta, S, o = {}) {
   const g = meta.gear;
   if (!g) return [];
   const list = o.items || SLOTS.map((s) => equipped(meta, s.id)).filter(Boolean);
-  const x = gearLg(list, o.half ? 0.5 : 1, S);
+  const x = gearLg(list, o.half ? 0.5 : 1, S, o.depth > 0 ? gearCapRef(o.depth) : 0);
   const { T, sets, kD, kE } = x;
   for (const k of GEAR_LG_KEYS) S[k] += T[k] * (k === 'lgGold' || k === 'lgCore' ? kE : kD);
   if (x.boss > 0) S.bossDmgMul *= 10 ** (x.boss * kD);

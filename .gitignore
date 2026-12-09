@@ -1,0 +1,4 @@
+# テストツールが出力するスクリーンショット
+shots/
+shots-flow/
+node_modules/

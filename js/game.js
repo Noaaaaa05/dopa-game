@@ -577,12 +577,15 @@ export class Game {
       if (amount.gt(this.meta.life.maxHit)) this.meta.life.maxHit = amount;
     }
     this.emit('hit', { amount, kind, tier, type: e.type });
-    if (amount.gte(e.hp)) {
+    const killed = amount.gte(e.hp);
+    const left = killed ? ZERO : e.hp.sub(amount);
+    // 残りHPが桁の丸めで 0 になった時 (ダメージがHPとほぼ同じ) も撃破として扱う。でないと HP 0 のまま倒せなくなる
+    if (killed || left.zero) {
       if (e.ab && this.formChange(e)) return;
-      const over = amount.sub(e.hp);
+      const over = killed ? amount.sub(e.hp) : ZERO;
       e.hp = ZERO;
       this.kill(over);
-    } else e.hp = e.hp.sub(amount);
+    } else e.hp = left;
   }
 
   kill(over) {
@@ -656,8 +659,11 @@ export class Game {
   advance() {
     const r = this.run, S = this.S;
     const prevZone = Math.floor((r.depth - 1) / 10);
+    const prevMax = r.maxDepth;
     r.depth++; r.kills = 0;
     if (r.depth > r.maxDepth) { r.maxDepth = r.depth; r.lastProgT = r.stats.time; }
+    // 装備の上限は到達深度 10 ごとに上がる
+    if (Math.ceil(r.maxDepth / 10) !== Math.ceil(prevMax / 10) && this.meta.gear) this.recalc();
     if (S.massProd) r.massProd++;
     if (S.interest > 0) {
       const cap = this.killReward('normal').mul(this.stageNeed() * 20);
@@ -850,6 +856,8 @@ export class Game {
     if (r.ocT > 0) { r.ocT -= dt; if (r.ocT <= 0) r.oc = 0; }
     this.updateV3(dt);
     if (!this.run) return;
+    // 安全策: 何らかの理由で HP 0 のまま残った敵 (古いセーブなど) は撃破として扱う
+    if (r.enemy && r.enemy.hp.zero && !r.queue.length) { if (!(r.enemy.ab && this.formChange(r.enemy))) this.kill(ZERO); if (!this.run) return; }
     // 流れ星
     this.updateStar(dt);
     // ボス警告

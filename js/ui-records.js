@@ -232,6 +232,7 @@ export const RecordUI = {
     if (S.matMul !== 1) add('素材の獲得量', `×${S.matMul.toFixed(2)}`);
     if (S.gearDrop !== 1) add('装備のドロップ率', `×${S.gearDrop.toFixed(2)}`);
     if (S.gearLuck) add('装備の高レア率', `+${Math.round(S.gearLuck * 100)}%`);
+    if (S.gearCap && S.gearCap.dmg > 0) add('装備の倍率 / 上限', `${MX(Math.min(S.gearCap.dmg, S.gearCap.cap))} / ${MX(S.gearCap.cap)}${S.gearCap.kD < 1 ? ' (上限)' : ''}`);
     const a = AREA_MAP[r.area];
     let fx = '';
     if (a) fx += `<div class="mp-rule">${icon(a.icon)}<span><em>宙域「${a.name}」</em>${a.rd}${r.dream && AREA_MAP[r.dream] ? `<br>夢の法則: ${AREA_MAP[r.dream].rd}` : ''}</span></div>`;

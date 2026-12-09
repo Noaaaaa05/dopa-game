@@ -85,9 +85,10 @@ export const GearUI = {
       const st = GSET_MAP[id], n = setCount[id];
       setHtml += `<div class="gset" style="--sc:${st.color}"><b>${st.name} (${n})</b>${st.b.map(([need, d]) => `<small class="${n >= need ? 'on' : ''}">${need}: ${d}</small>`).join('')}</div>`;
     }
-    // 装備の倍率の上限 (到達深度で上がる)
-    const cap = gearCapInfo(m);
-    if (cap.capped) setHtml += `<div class="gcap">${icon('seal')}<span>装備の倍率が上限に達している (合計 ×${fmtMulLog(cap.cap)} まで)。上限は装備レベル (拾った深度) が高いほど上がる。</span></div>`;
+    // 装備の倍率の上限 (今のランの到達深度で上がる)
+    const cap = gearCapInfo(m, g.run ? g.run.maxDepth : 0);
+    if (cap.capped && cap.ref > 0) setHtml += `<div class="gcap">${icon('seal')}<span>装備の倍率が上限に達している (今は合計 ×${fmtMulLog(cap.cap)} まで)。上限はこのランで深く潜るほど上がる (深度 10 ごと)。</span></div>`;
+    else if (cap.capped) setHtml += `<div class="gcap">${icon('seal')}<span>装備の倍率には上限がある。上限は出撃後、そのランで到達した深度に応じて上がる (深度 10 ごと)。</span></div>`;
     const list = gm.inv.filter((it) => o.slotF === 'all' || GEAR_MAP[it.b].slot === o.slotF);
     const sorter = {
       pow: (a, b) => power(b) - power(a),

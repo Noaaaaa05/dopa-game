@@ -9,6 +9,7 @@ import { LAYERS, SKILLS } from '../js/layers.js';
 import { CARD_MAP, UPGRADE_MAP } from '../js/data.js';
 import { fmt } from '../js/util.js';
 import { N } from '../js/big.js';
+import { GEAR_CAP } from '../js/gear.js';
 
 const RUNS = +(process.argv[2] || 12);
 const TPS = +(process.argv[3] || 6);
@@ -60,7 +61,8 @@ function simRun(g, opts = {}) {
   return summary;
 }
 
-// 環境変数で BAL を上書き (例: BAL_hpB=0.0003)
+// 環境変数で BAL を上書き (例: BAL_hpB=0.0003)。GEARK=… で装備の上限係数を上書き
+if (process.env.GEARK) GEAR_CAP.k = +process.env.GEARK;
 for (const k of Object.keys(process.env)) {
   if (k.startsWith('BAL_')) BAL[k.slice(4)] = +process.env[k];
   if (k.startsWith('UP_')) { const [, id, key] = k.split('_'); UPGRADE_MAP[id][key] = +process.env[k]; }
