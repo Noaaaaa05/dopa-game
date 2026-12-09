@@ -1,9 +1,10 @@
 // DOM UI: パネル・モーダル・トースト・ヒント
 import {
-  UPGRADES, UPGRADE_MAP, CARDS, CARD_MAP, TAGS, TAG_ORDER, SYNERGY, RARITY, CORES, CORE_MAP,
+  UPGRADES, UPGRADE_MAP, UP_CATS, UP_CAT_MAP, asBaseRate, CARDS, CARD_MAP, TAGS, TAG_ORDER, SYNERGY, RARITY, CORES, CORE_MAP,
   ROUTE_MAP, ACHIEVEMENTS, zoneOf, TIER_NAMES, EVO_NAMES, EVO_PERK, SETS,
 } from './data.js';
 import { upValueLog } from './game.js';
+import { applyGfxPreset } from './save.js';
 import { N } from './big.js';
 import { fmt, fmtTime, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
@@ -161,21 +162,47 @@ export class UI {
     const list = $('up-list');
     list.innerHTML = '';
     this.upEls = {};
+    let cats = $('up-cats');
+    if (!cats) { cats = h('<div id="up-cats" class="up-cats"></div>'); list.parentNode.insertBefore(cats, $('buy-mode') || list); }
+    cats.innerHTML = UP_CATS.map((c) => `<button data-cat="${c.id}" style="--cc:${c.color}">${icon(c.icon)}<span>${c.name}</span><em></em></button>`).join('');
+    cats.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { this.app.sound.ui(); this.setUpCat(b.dataset.cat); }));
+    this.upCatEls = {};
+    cats.querySelectorAll('button').forEach((b) => { this.upCatEls[b.dataset.cat] = { b, em: b.querySelector('em'), last: '' }; });
     for (const u of UPGRADES) {
-      const row = h(`<div class="up-row" data-id="${u.id}">
-        <div class="up-icon">${icon(u.icon)}</div>
+      const cat = UP_CAT_MAP[u.cat] || UP_CATS[1];
+      const row = h(`<div class="up-row cat-${u.cat}" data-id="${u.id}" style="--cc:${cat.color}">
+        <div class="up-icon">${icon(u.icon)}<i class="up-lb"></i></div>
         <div class="up-main">
-          <div class="up-title"><strong>${u.name}</strong><span class="lv"></span></div>
+          <div class="up-title"><strong>${u.name}</strong><span class="lv"></span><em class="up-new">NEW</em></div>
           <div class="up-desc"></div>
-          ${u.step ? '<div class="up-mile"><i></i></div><div class="up-mile-t"></div>' : ''}
+          <div class="up-mile"><i></i></div><div class="up-mile-t"></div>
         </div>
         <button class="up-buy"><span class="cnt"></span><span class="cost"></span></button>
       </div>`);
       list.appendChild(row);
       const btn = row.querySelector('.up-buy');
       this.upEls[u.id] = { row, lv: row.querySelector('.lv'), desc: row.querySelector('.up-desc'), mile: row.querySelector('.up-mile i'), mileT: row.querySelector('.up-mile-t'), btn, cnt: btn.querySelector('.cnt'), cost: btn.querySelector('.cost'), last: {} };
-      this.bindHold(btn, () => this.app.buy(u.id, this.buyMode));
+      this.bindHold(btn, () => { this.markUpSeen(u.id); this.app.buy(u.id, this.buyMode); });
+      row.querySelector('.up-main').addEventListener('click', () => this.markUpSeen(u.id));
     }
+    this.upTease = h('<div class="up-tease" hidden></div>');
+    list.appendChild(this.upTease);
+    this.setUpCat((this.app.settings && this.app.settings.upCat) || 'all', true);
+  }
+  setUpCat(c, quiet) {
+    if (!UP_CAT_MAP[c]) c = 'all';
+    this.upCat = c;
+    if (this.app.settings) this.app.settings.upCat = c;
+    for (const k in this.upCatEls || {}) this.upCatEls[k].b.classList.toggle('active', k === c);
+    if (!quiet) { this.updateUpgrades(true); const l = $('up-list'); if (l) l.scrollTop = 0; }
+  }
+  markUpSeen(id) {
+    const m = this.g.meta;
+    const seen = m.seenUp || (m.seenUp = {});
+    if (seen[id]) return;
+    seen[id] = 1;
+    const el = this.upEls[id];
+    if (el) el.row.classList.remove('new');
   }
 
   bindHold(btn, fn) {
@@ -202,43 +229,93 @@ export class UI {
 
   updateUpgrades(force) {
     const g = this.g, r = g.run;
-    if (!r) return;
+    if (!r || !this.upEls) return;
+    const seen = g.meta.seenUp || {};
+    const cat = this.upCat || 'all';
+    const afford = { all: 0 }, fresh = {};
+    let tease = null;
     for (const u of UPGRADES) {
       const el = this.upEls[u.id];
-      const L = r.up[u.id];
+      if (!g.upVisible(u.id)) {
+        if (el.row.style.display !== 'none') el.row.style.display = 'none';
+        if (u.need && !(u.sys && !sysOn(g.meta, u.sys)) && (!tease || u.need < tease.need)) tease = u;
+        continue;
+      }
+      const show = cat === 'all' || u.cat === cat;
+      const disp = show ? '' : 'none';
+      if (el.row.style.display !== disp) el.row.style.display = disp;
+      const L = r.up[u.id] || 0;
       const maxed = L >= u.max;
       let n = 1;
-      if (this.buyMode === 'max') n = Math.max(1, g.upMaxAffordable(u.id));
+      if (this.buyMode === 'max') n = Math.max(1, Math.min(u.max - L, g.upMaxAffordable(u.id)));
       else n = Math.max(1, Math.min(this.buyMode, u.max - L));
       const cost = maxed ? null : g.upCostN(u.id, n);
       const can = !maxed && cost.lte(r.photons);
-      const key = `${L}|${n}|${can}|${maxed}|${maxed ? 0 : Math.round(cost.l * 100)}`;
+      const isNew = !seen[u.id] && !!(u.need || u.sys);
+      if (can) { afford[u.cat] = (afford[u.cat] || 0) + 1; afford.all++; }
+      if (isNew) fresh[u.cat] = fresh.all = 1;
+      if (!show && !force) continue;
+      const key = `${L}|${n}|${can}|${maxed}|${maxed ? 0 : Math.round(cost.l * 100)}|${isNew}`;
       const descKey = this.upDesc(u.id, L, n, true);
       if (!force && el.last.key === key && el.last.desc === descKey) continue;
       el.last.key = key; el.last.desc = descKey;
       el.lv.textContent = u.id === 'auto' && L === 0 ? '未起動' : `Lv.${L}${u.max !== Infinity ? '/' + u.max : ''}`;
       el.desc.innerHTML = this.upDesc(u.id, L, n);
-      if (el.mile) {
+      // 節目 (10Lvごとの倍率 / 節目ボーナス)
+      const miles = u.miles || [];
+      const done = miles.filter((x) => L >= x[0]).length;
+      const nextM = miles.find((x) => L < x[0]);
+      if (u.step) {
         const next = (Math.floor(L / u.step) + 1) * u.step;
         el.mile.style.width = ((L % u.step) / u.step * 100) + '%';
-        el.mileT.textContent = `Lv${next}でダメージ×${u.stepMul}`;
+        el.mileT.innerHTML = `Lv${next}でダメージ×${u.stepMul}${nextM ? ` ・ <span class="mt">★Lv${nextM[0]} ${nextM[1]}</span>` : ''}`;
+      } else if (nextM) {
+        const prev = done ? miles[done - 1][0] : 0;
+        el.mile.style.width = (Math.max(0, L - prev) / (nextM[0] - prev) * 100) + '%';
+        el.mileT.innerHTML = `<span class="mt">★Lv${nextM[0]}</span> ${nextM[1]}`;
+      } else {
+        el.mile.style.width = '100%';
+        el.mileT.innerHTML = miles.length ? '<span class="mt">★節目ボーナスをすべて獲得</span>' : (maxed ? '最大レベル' : '');
       }
+      el.row.classList.toggle('lb1', done >= 1);
+      el.row.classList.toggle('lb2', done >= 2);
+      el.row.classList.toggle('lb3', miles.length > 0 && done >= miles.length);
+      el.row.classList.toggle('can', can);
+      el.row.classList.toggle('new', isNew);
+      el.row.classList.toggle('maxed', maxed);
       el.btn.classList.toggle('off', !can && !maxed);
       el.btn.classList.toggle('maxed', maxed);
       el.cnt.textContent = maxed ? '' : `×${n}`;
       el.cost.innerHTML = maxed ? 'MAX' : `${icon('photon')}${fmt(cost)}`;
     }
+    // カテゴリの購入可能数・新着
+    for (const k in this.upCatEls || {}) {
+      const ce = this.upCatEls[k];
+      const t = `${afford[k] || ''}|${fresh[k] ? 1 : 0}`;
+      if (t === ce.last) continue;
+      ce.last = t;
+      ce.em.textContent = afford[k] || '';
+      ce.b.classList.toggle('has', !!afford[k]);
+      ce.b.classList.toggle('new', !!fresh[k]);
+    }
+    const tt = tease ? `${icon('lock')}<span>深度 <b>${tease.need}</b> で「${tease.name}」が解放</span>` : '';
+    if (tt !== this.cache.upTease) {
+      this.cache.upTease = tt;
+      this.upTease.innerHTML = tt;
+      this.upTease.hidden = !tt;
+    }
   }
 
   upDesc(id, L, n, keyOnly) {
-    const g = this.g, S = g.S, r = g.run;
+    const g = this.g, S = g.S;
+    const u = UPGRADE_MAP[id];
     switch (id) {
       case 'tap': {
         const cur = g.tapBase();
         const nx = cur.mulLog(upValueLog('tap', L + n, S.stepTap) - upValueLog('tap', L, S.stepTap));
         if (keyOnly) return `${fmt(cur)}${fmt(nx)}${S.noTap}`;
         if (S.noTap) return '<b>試練によりタップ無効</b>';
-        return `タップ <b>${fmt(cur)}</b> → <em>${fmt(nx)}</em>`;
+        return `1撃 <b>${fmt(cur)}</b> → <em>${fmt(nx)}</em>`;
       }
       case 'auto': {
         const cur = g.autoDps();
@@ -248,21 +325,55 @@ export class UI {
         if (S.autoZero) return '<b>停止中 (星紋・試練・ルールの効果)</b>';
         return L === 0 ? `起動すると毎秒 <em>${fmt(nx)}</em> の自動攻撃` : `毎秒 <b>${fmt(cur)}</b> → <em>${fmt(nx)}</em>`;
       }
-      case 'crit': {
-        if (keyOnly) return `${S.critChance}${S.critDmg}`;
-        return `会心 <b>${(S.critChance * 100).toFixed(0)}%</b>・<b>×${(S.critDmg * S.critDmgMul).toFixed(1)}</b> → <em>+${n}% / +${(0.1 * n).toFixed(1)}</em>`;
-      }
-      case 'combo': {
-        if (keyOnly) return `${S.comboCap}`;
-        return `コンボ上限 <b>${S.comboCap}</b> → <em>${S.comboCap + 2 * n}</em>`;
-      }
-      case 'gain': {
-        const mul = g.goldLog();
-        if (keyOnly) return `${mul.toFixed(3)}`;
-        return `光子獲得 <b>×${fmtMulLog(mul)}</b> → <em>+${15 * n}%</em>`;
+      case 'asSpd': {
+        const rate = g.asRate();
+        const base = asBaseRate(L), nb = asBaseRate(Math.min(u.max, L + n));
+        if (keyOnly) return `${rate.toFixed(1)}|${g.asOn}`;
+        const cur = rate > 0 ? `<b>${rate.toFixed(1)}回/秒</b>` : `<b>${g.asOn ? '停止中' : 'OFF'}</b>`;
+        return `${cur} 基礎 ${base.toFixed(2)} → <em>${nb.toFixed(2)}</em>`;
       }
     }
-    return '';
+    if (!u || !u.eff) return '';
+    const nxL = Math.min(u.max, L + n);
+    if (keyOnly) return `${L}|${n}`;
+    if (L >= u.max) return `${u.desc} <b>${u.eff(L)}</b>`;
+    return `${L > 0 ? `<b>${u.eff(L)}</b>` : '<b>未習得</b>'} → <em>${u.eff(nxL)}</em> <span class="ud">${u.desc}</span>`;
+  }
+
+  /** ボス登場の演出 (名前・称号・危険度) */
+  bossIntro(e) {
+    if (!e || this.app.screen !== 'game') return;
+    const g = this.g;
+    const lv = g.dangerOf(e);
+    const kind = e.ev === 'raid' ? 'raid' : e.kind;
+    const title = kind && BOSS_KINDS[kind] ? BOSS_KINDS[kind].name : e.type === 'boss' ? `深度${e.depth || g.run.depth}の主` : '';
+    const col = kind && BOSS_KINDS[kind] ? BOSS_KINDS[kind].color : '#ff6f8f';
+    const stars = '★'.repeat(lv) + '<i>' + '★'.repeat(5 - lv) + '</i>';
+    const words = ['', '余裕', '互角以上', '油断禁物', '危険', '極めて危険'];
+    const layer = $('banner-layer');
+    layer.querySelectorAll('.boss-intro').forEach((x) => x.remove());
+    const el = h(`<div class="boss-intro lv${lv}" style="--bc:${col}"><div class="bi-band">
+      <small>WARNING ・ ${title}</small><b></b><span class="bi-danger">危険度 ${stars}<em>${words[lv]}</em></span></div></div>`);
+    el.querySelector('b').textContent = e.name || 'BOSS';
+    layer.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+    this.app.sound.bossIntro(lv);
+  }
+
+  /** 戦闘画面左下の自動光撃ボタン */
+  updateAsBtn() {
+    const g = this.g, b = $('btn-as');
+    if (!b) return;
+    const show = !!g.run && g.asUnlocked() && !g.S.noTap;
+    const rate = show ? g.asRate() : 0;
+    const t = show ? (g.asOn ? (rate >= 10 ? rate.toFixed(0) : rate.toFixed(1)) + '/秒' : 'OFF') : '';
+    const key = `${show}|${g.asOn}|${t}|${rate >= 12}`;
+    if (key === this.cache.asBtn) return;
+    this.cache.asBtn = key;
+    b.hidden = !show;
+    b.classList.toggle('on', !!g.asOn);
+    b.classList.toggle('fast', rate >= 12);
+    $('as-rate').textContent = t;
   }
 
   flashUpgrade(id) {
@@ -428,6 +539,10 @@ export class UI {
     if (td !== this.cache.td) { $('tap-dmg').textContent = td; this.cache.td = td; }
     const ad = g.S.autoZero ? '停止' : fmt(g.autoDps());
     if (ad !== this.cache.ad) { $('auto-dps').textContent = ad; this.cache.ad = ad; }
+    const asR = g.asRate();
+    const asd = asR > 0 ? fmt(N.fromLog(g.asHitLog() + Math.log10(asR))) : '';
+    if (asd !== this.cache.asd) { $('as-dps').textContent = asd; $('as-line').hidden = !asd; this.cache.asd = asd; }
+    this.updateAsBtn();
     if (e) {
       const ht = `${fmt(e.hp)} / ${fmt(e.maxHp)}`;
       if (ht !== this.cache.ht) { $('hp-text').textContent = ht; this.cache.ht = ht; }
@@ -587,7 +702,9 @@ export class UI {
   }
 
   // ───────── モーダル基盤 ─────────
-  modal({ cls = '', title = '', sub = '', head = '', body = '', foot = [], closable = true, onClose = null, closeBtn = false }) {
+  modal({ cls = '', title = '', sub = '', head = '', body = '', foot = [], closable = true, onClose = null, closeBtn = false, scene = null }) {
+    const prevScene = this.app.sound.scene;
+    if (scene) this.app.sound.setScene(scene);
     const root = $('modal-root');
     const el = h(`<div class="modal ${cls}"><div class="sheet">
       <div class="sheet-head">${head || `<h2></h2>${sub ? '<p></p>' : ''}`}${closeBtn ? `<button class="icon-btn sheet-close">${icon('close')}</button>` : ''}</div>
@@ -605,6 +722,7 @@ export class UI {
       close: () => {
         if (api.closed) return;
         api.closed = true;
+        if (scene) this.app.sound.setScene(prevScene);
         el.classList.add('closing');
         this.modals = this.modals.filter((m) => m !== api);
         setTimeout(() => el.remove(), 200);
@@ -977,39 +1095,63 @@ export class UI {
   showSettings() {
     const app = this.app, s = app.settings;
     const body = h('<div></div>');
-    const tg = (key, label, sub = '') => `<div class="set-row"><label>${label}${sub ? `<small>${sub}</small>` : ''}</label><button class="toggle ${s[key] ? 'on' : ''}" data-k="${key}"></button></div>`;
-    const seg = (key, label, opts) => `<div class="set-row"><label>${label}</label><div class="seg" data-k="${key}">${opts.map(([v, t]) => `<button data-v="${v}" class="${String(s[key]) === String(v) ? 'active' : ''}">${t}</button>`).join('')}</div></div>`;
+    const tg = (key, label, sub = '') => `<div class="set-row"><label>${label}${sub ? `<small>${sub}</small>` : ''}</label><button class="toggle ${s[key] !== false && s[key] ? 'on' : ''}" data-k="${key}"></button></div>`;
+    const seg = (key, label, opts, sub = '') => `<div class="set-row"><label>${label}${sub ? `<small>${sub}</small>` : ''}</label><div class="seg" data-k="${key}">${opts.map(([v, t]) => `<button data-v="${v}" class="${String(s[key]) === String(v) ? 'active' : ''}">${t}</button>`).join('')}</div></div>`;
     const rng = (key, label) => `<div class="set-row"><label>${label}</label><input type="range" min="0" max="1" step="0.05" value="${s[key]}" data-k="${key}"></div>`;
-    body.innerHTML = `
-      <div class="set-group"><h4>サウンド</h4>${tg('sfx', '効果音')}${rng('sfxVol', '効果音の音量')}${tg('bgm', 'BGM')}${rng('bgmVol', 'BGMの音量')}</div>
-      <div class="set-group"><h4>操作・表示</h4>${tg('haptic', '振動', '対応端末のみ')}${tg('shake', '画面の揺れ')}${tg('autoRush', 'ラッシュ自動発動', 'ゲージ満タンで自動的に発動')}
+    const GFX_KEYS = ['quality', 'bgAnim', 'particles', 'fx', 'glow', 'artFx', 'prestigeFx', 'fpsCap'];
+    const presets = [['low', '省電力', '30fps'], ['std', '標準', '60fps'], ['high', '高', '推奨'], ['max', '最高', '高解像度']];
+    const render = () => {
+      body.innerHTML = `
+      <div class="set-group"><h4>サウンド</h4>${tg('sfx', '効果音')}${rng('sfxVol', '効果音の音量')}${tg('bgm', 'BGM', '場面ごとに曲が変わる')}${rng('bgmVol', 'BGMの音量')}</div>
+      <div class="set-group"><h4>画質</h4>
+        <div class="gfx-presets">${presets.map(([id, n, sub]) => `<button data-p="${id}" class="${s.gfx === id ? 'active' : ''}">${n}<small>${sub}</small></button>`).join('')}</div>
+        <p class="set-note">${s.gfx === 'custom' ? '個別に調整中' : 'まとめて切り替え。下の項目で個別に調整もできる'}・重くなると自動で演出を減らします</p>
+        ${seg('quality', '解像度', [['low', '省電力'], ['high', '高'], ['max', '最高']])}
+        ${seg('fpsCap', 'フレームレート', [['30', '30'], ['60', '60']], '30で発熱・電池を抑える')}
+        ${tg('bgAnim', '背景のアニメーション', '星雲・惑星・漂う結晶')}
+        ${seg('particles', '粒子の量', [['low', '少'], ['mid', '中'], ['high', '多'], ['max', '最大']])}
+        ${seg('fx', '攻撃演出の量', [['low', '少'], ['mid', '中'], ['high', '多']])}
+        ${tg('glow', '光の強さ', 'オフで大きな発光を控えめに')}
+        ${tg('artFx', '必殺技の演出', '名前の帯・背景の変化')}
+        ${seg('prestigeFx', '輪廻の演出', [['full', '通常'], ['short', '短縮'], ['off', 'なし']])}
+        ${tg('dynQ', '負荷に応じて自動調整')}
+      </div>
+      <div class="set-group"><h4>表示・操作</h4>
+        ${tg('shake', '画面の揺れ')}${tg('reduceFlash', '点滅を抑える', '強い光の点滅・揺れを弱める')}
         ${seg('dmg', 'ダメージ表示', [['all', '全て'], ['major', '主要'], ['none', 'なし']])}
         ${seg('notation', '数値表記', [['jp', '万・億'], ['sci', '指数']])}
-        ${seg('quality', '画質', [['high', '高'], ['low', '省電力']])}
-        ${seg('fx', '演出の量', [['high', '多い'], ['mid', '普通'], ['low', '少ない']])}
+        ${tg('haptic', '振動', '対応端末のみ')}${tg('autoRush', 'ラッシュ自動発動', 'ゲージ満タンで自動的に発動')}
+        ${tg('autoStrike', '自動光撃', '解放後、戦闘画面左下でも切り替えられる')}
         ${tg('prep', '出撃準備の画面', '出撃前に宙域・契約・装備を確認する')}</div>
       <div class="set-group"><h4>データ</h4>
         <div class="set-row"><label>セーブデータの書き出し<small>引き継ぎ・バックアップ用</small></label><button class="btn ghost" data-a="export">書き出し</button></div>
         <div class="set-row"><label>セーブデータの読み込み</label><button class="btn ghost" data-a="import">読み込み</button></div>
         <div class="set-row"><label>データを初期化<small>全ての進行状況が消えます</small></label><button class="btn ghost" data-a="wipe" style="color:#ff8aa0;border-color:rgba(255,84,112,.4)">初期化</button></div>
       </div>
-      <p class="credits">LUMINA BREAK v3.0<br>セーブは自動でこの端末に保存されます。<br>ホーム画面に追加するとアプリのように遊べます。</p>`;
-    body.querySelectorAll('.toggle').forEach((b) => b.addEventListener('click', () => {
-      const k = b.dataset.k; s[k] = !s[k]; b.classList.toggle('on', s[k]); app.applySettings(); app.sound.ui();
-    }));
-    body.querySelectorAll('.seg').forEach((sg) => sg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
-      s[sg.dataset.k] = b.dataset.v;
-      sg.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
-      app.applySettings(); app.sound.ui();
-    })));
-    body.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => { s[r.dataset.k] = +r.value; app.applySettings(); }));
-    body.querySelector('[data-a=export]').addEventListener('click', () => this.showExport());
-    body.querySelector('[data-a=import]').addEventListener('click', () => this.showImport());
-    body.querySelector('[data-a=wipe]').addEventListener('click', async () => {
-      if (!(await this.confirm('本当に全てのデータを削除しますか？<br>この操作は取り消せません。', '削除する'))) return;
-      if (!(await this.confirm('最終確認：星核・実績・記録が全て消えます。', '完全に削除'))) return;
-      app.wipe();
-    });
+      <p class="credits">LUMINA BREAK v3.1<br>セーブは自動でこの端末に保存されます。<br>ホーム画面に追加するとアプリのように遊べます。</p>`;
+      const touched = (k) => { if (GFX_KEYS.includes(k)) { s.gfx = 'custom'; body.querySelectorAll('.gfx-presets button').forEach((x) => x.classList.remove('active')); } };
+      body.querySelectorAll('.toggle').forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset.k; s[k] = !(s[k] !== false && s[k]); b.classList.toggle('on', s[k]); touched(k); app.applySettings(); app.sound.ui();
+      }));
+      body.querySelectorAll('.seg').forEach((sg) => sg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+        const k = sg.dataset.k;
+        s[k] = k === 'fpsCap' ? +b.dataset.v : b.dataset.v;
+        sg.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+        touched(k); app.applySettings(); app.sound.ui();
+      })));
+      body.querySelectorAll('.gfx-presets button').forEach((b) => b.addEventListener('click', () => {
+        applyGfxPreset(s, b.dataset.p); app.applySettings(); app.sound.ui(); render();
+      }));
+      body.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => { s[r.dataset.k] = +r.value; app.applySettings(); }));
+      body.querySelector('[data-a=export]').addEventListener('click', () => this.showExport());
+      body.querySelector('[data-a=import]').addEventListener('click', () => this.showImport());
+      body.querySelector('[data-a=wipe]').addEventListener('click', async () => {
+        if (!(await this.confirm('本当に全てのデータを削除しますか？<br>この操作は取り消せません。', '削除する'))) return;
+        if (!(await this.confirm('最終確認：星核・実績・記録が全て消えます。', '完全に削除'))) return;
+        app.wipe();
+      });
+    };
+    render();
     this.modal({ cls: 'full', title: '設定', body, closeBtn: true, onClose: () => app.save() });
   }
   showExport() {

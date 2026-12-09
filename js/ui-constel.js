@@ -104,6 +104,7 @@ export const ConstelUI = {
       </div>
       <div class="bd-detail sm-detail"></div></div>`);
     const api = this.modal({
+      scene: 'board',
       cls: 'full sm-modal', closeBtn: true, body,
       head: `<div class="sm-head"><h2>${icon('constellation')}星図</h2><div class="sm-bank">${icon('core')}<b class="sm-cores"></b><small>星核</small></div><div class="sm-can"></div></div>`,
       onClose: () => { this.updateTitle(); },

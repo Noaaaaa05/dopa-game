@@ -13,7 +13,36 @@ export function defaultSettings() {
     sfx: true, bgm: true, sfxVol: 0.8, bgmVol: 0.5,
     haptic: true, shake: true, dmg: 'all', notation: 'jp', quality: 'high', autoRush: false, buyMode: 1,
     fx: 'high', prep: true, gearSort: 'pow',
+    // v3.1
+    autoStrike: true, upCat: 'all',
+    gfx: 'high', bgAnim: true, particles: 'high', glow: true, artFx: true, prestigeFx: 'full',
+    fpsCap: 60, reduceFlash: false, dynQ: true,
   };
+}
+
+/** 画質プリセット (個別設定をまとめて切り替える) */
+export const GFX_PRESETS = {
+  low: { quality: 'low', bgAnim: false, particles: 'low', fx: 'low', glow: false, artFx: true, prestigeFx: 'short', fpsCap: 30 },
+  std: { quality: 'high', bgAnim: true, particles: 'mid', fx: 'mid', glow: true, artFx: true, prestigeFx: 'full', fpsCap: 60 },
+  high: { quality: 'high', bgAnim: true, particles: 'high', fx: 'high', glow: true, artFx: true, prestigeFx: 'full', fpsCap: 60 },
+  max: { quality: 'max', bgAnim: true, particles: 'max', fx: 'high', glow: true, artFx: true, prestigeFx: 'full', fpsCap: 60 },
+};
+export function applyGfxPreset(s, id) {
+  const p = GFX_PRESETS[id]; if (!p) return;
+  Object.assign(s, p); s.gfx = id;
+}
+/** 旧バージョンの設定から v3.1 の画質設定を作る */
+function migrateSettings(s, raw) {
+  if (!raw || raw.gfx === undefined) {
+    const id = (raw && raw.quality === 'low') ? 'low' : 'high';
+    const keepFx = raw && raw.fx;
+    applyGfxPreset(s, id);
+    if (keepFx) s.fx = keepFx;
+  }
+  if (!GFX_PRESETS[s.gfx] && s.gfx !== 'custom') s.gfx = 'high';
+  if (![30, 60].includes(+s.fpsCap)) s.fpsCap = 60;
+  s.fpsCap = +s.fpsCap;
+  return s;
 }
 
 function isN(v) { return v instanceof N; }
@@ -134,7 +163,7 @@ function fromParsed(d) {
   return {
     meta: migrateMeta(d.meta),
     run: migrateRun(d.run),
-    settings: merge(defaultSettings(), d.settings || {}),
+    settings: migrateSettings(merge(defaultSettings(), d.settings || {}), d.settings),
     savedAt: num(d.savedAt, Date.now()),
     fromV: d.v || 1,
   };

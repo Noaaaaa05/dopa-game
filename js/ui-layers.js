@@ -1,11 +1,12 @@
 // 輪廻 (階層リセット)・スキルボード・図鑑・試練・次元炉・創世の律・自動化設定の画面
 // UI クラスにメソッドとして合成される (this = UI インスタンス)
+import { playPrestigeAnim } from './fx-overlay.js';
 import { N } from './big.js';
 import { CARDS, CARD_MAP, RARITY, RAR_ORDER, TAGS, EVO_NAMES, EVO_PERK, SETS, FUSIONS } from './data.js';
 import {
   LAYERS, SKILLS, SKILL_MAP, nodeCost, nodeReqMet, nodeVisible, totLg1,
   CHALLENGES, CHAL_MAX, chalGoal, FURNACES, furnCost, LAWS, lawCost,
-  CODEX_MILESTONES, codexCount, codexPct, masteryStars, CODEX_TOTAL,
+  CODEX_MILESTONES, codexCount, codexPct, masteryStars, CODEX_TOTAL, CODEX_BASE,
 } from './layers.js';
 import { fmt, fmtTime, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
@@ -47,7 +48,7 @@ export const LayerUI = {
     const release = this.holdPause();
     const body = h('<div class="hub"></div>');
     let timer = 0;
-    const api = this.modal({
+    const api = this.modal({ scene: 'board',
       cls: 'full hub-modal', head: `<h2>輪廻</h2><p>進行を手放し、より大きな力へ。上の階層ほど多くを失い、多くを得る。</p>`,
       body, closeBtn: true,
       onClose: () => { clearInterval(timer); release(); this.updateTitle(); },
@@ -154,7 +155,7 @@ export const LayerUI = {
       </div>
       ${(m.life.pc[k] || 0) === 0 ? `<p class="pc-first">${L.desc}</p>` : ''}
     </div>`;
-    const api = this.modal({
+    const api = this.modal({ scene: 'board',
       cls: 'center pc-modal', title: `${L.name}しますか？`, body,
       foot: [
         { text: 'やめる', close: true },
@@ -173,12 +174,22 @@ export const LayerUI = {
   prestigeFx(k, gain, auto) {
     const L = LAYERS[k];
     this.app.sound.prestige(k);
-    const el = h(`<div class="pfx ${auto ? 'small' : ''}" style="${lvars(k)}">
-      <div class="pfx-ring"></div><div class="pfx-ring r2"></div><div class="pfx-ring r3"></div><div class="pfx-rays"></div>
-      <div class="pfx-txt"><span class="pfx-ico">${icon(L.icon)}</span><b>${L.name}</b><em>+${fmt(gain)} ${L.pt}</em></div></div>`);
-    $('app').appendChild(el);
-    setTimeout(() => el.classList.add('out'), auto ? 1300 : 2300);
-    setTimeout(() => el.remove(), auto ? 1800 : 2900);
+    const mode = this.app.settings.prestigeFx || 'full';
+    const small = auto || mode === 'off';
+    const showText = (anim) => {
+      const el = h(`<div class="pfx ${small ? 'small' : ''} ${anim ? 'txt-only' : ''}" style="${lvars(k)}">
+        ${anim ? '' : '<div class="pfx-ring"></div><div class="pfx-ring r2"></div><div class="pfx-ring r3"></div><div class="pfx-rays"></div>'}
+        <div class="pfx-txt"><span class="pfx-ico">${icon(L.icon)}</span><b>${L.name}</b><em>+${fmt(gain)} ${L.pt}</em></div></div>`);
+      $('app').appendChild(el);
+      const keep = small ? 1300 : anim ? 1500 : 2300;
+      setTimeout(() => el.classList.add('out'), keep);
+      setTimeout(() => el.remove(), keep + 600);
+    };
+    if (small) { showText(false); return; }
+    // 階層ごとの専用演出 (タップで飛ばせる)。演出中は輪廻の曲
+    this.app.sound.setScene('prestige');
+    const a = playPrestigeAnim(k, { color: L.color, color2: L.color2 || L.color, short: mode === 'short', onDone: () => this.app.sound.setScene(null) });
+    setTimeout(() => showText(true), Math.round(a.dur * 600));
   },
   layerReadyFx(k) {
     const L = LAYERS[k];
@@ -196,7 +207,7 @@ export const LayerUI = {
     const rows = Math.max(...nodes.map((n) => n.y)) + 1;
     let sel = null;
     const body = h(`<div class="bd" style="${lvars(k)}"></div>`);
-    const api = this.modal({
+    const api = this.modal({ scene: 'board',
       cls: 'full bd-modal', head: `<div class="bd-head" style="${lvars(k)}"><h2>${icon(L.icon)}${L.name}ボード</h2><div class="bd-pts"><b class="bd-pn"></b><small>${L.pt}</small></div></div>`,
       body, closeBtn: true, onClose: () => { release(); this.updateTitle(); },
     });
@@ -305,7 +316,7 @@ export const LayerUI = {
     const sum = () => {
       const n = codexCount(m), pct = codexPct(m);
       let stars = 0; for (const id in m.codex) stars += masteryStars(m.codex[id].n);
-      api.el.querySelector('.cx-sum').innerHTML = `収集率 <b>${(pct * 100).toFixed(1)}%</b> (${n}/${CODEX_TOTAL}) ・ 熟練の星 <b>★${stars}</b> (全ダメージ×${fmtMulLog(Math.log10(1.05) * stars)})`;
+      api.el.querySelector('.cx-sum').innerHTML = `収集率 <b>${(pct * 100).toFixed(1)}%</b> (${n}/${CODEX_BASE}<span class="dim">・新しい星紋${CODEX_TOTAL - CODEX_BASE}種は上乗せ分</span>) ・ 熟練の星 <b>★${stars}</b> (全ダメージ×${fmtMulLog(Math.log10(1.05) * stars)})`;
     };
     api.el.querySelectorAll('.cx-tabs button').forEach((b) => b.addEventListener('click', () => {
       tab = b.dataset.t; this.app.sound.ui();

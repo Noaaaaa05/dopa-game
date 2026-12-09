@@ -1219,3 +1219,136 @@ body.ingame .toast.out { animation: toastOutB .3s forwards; }
   .ar-slot small { max-width: 50px; font-size: 9px; }
   .ar-auto > small { display: none; }
 }
+
+/* ═════════════ v3.1: 高級感のある外観 (装飾・光・奥行き) ═════════════ */
+:root {
+  --gold2: #f5d78a; --gold3: #b8913f;
+  --frame: linear-gradient(135deg, rgba(245,215,138,.55), rgba(120,90,255,.25) 40%, rgba(94,240,255,.35) 70%, rgba(245,215,138,.5));
+  --glass2: linear-gradient(180deg, rgba(30,34,78,.92), rgba(12,14,34,.96));
+}
+#app { background:
+  radial-gradient(90% 60% at 80% 0%, rgba(120,70,255,.22), transparent 60%),
+  radial-gradient(80% 50% at 0% 100%, rgba(40,160,255,.14), transparent 60%),
+  radial-gradient(120% 80% at 50% 0%, #121538 0%, var(--bg) 60%); }
+
+/* ボタン: 光が走る上質なボタン */
+.btn.primary { background: linear-gradient(180deg, #6ff7ff 0%, #2fa6ff 45%, #5b4bff 100%); box-shadow: 0 8px 28px rgba(60,160,255,.45), inset 0 1px 0 rgba(255,255,255,.7), inset 0 -2px 0 rgba(30,0,120,.35), 0 0 0 1px rgba(255,255,255,.18); overflow: hidden; }
+.btn.primary::after, .btn.gold::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.45) 50%, transparent 65%); transform: translateX(-120%); animation: btnShine 3.8s ease-in-out infinite; pointer-events: none; border-radius: inherit; }
+.btn.gold { overflow: hidden; box-shadow: 0 8px 26px rgba(255,170,40,.42), inset 0 1px 0 rgba(255,255,255,.8), inset 0 -2px 0 rgba(120,50,0,.3); }
+@keyframes btnShine { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+.btn.big { border: 1px solid rgba(255,255,255,.25); letter-spacing: .2em; }
+.btn.big .btn-main { text-shadow: 0 0 12px rgba(255,255,255,.6); }
+.icon-btn { background: linear-gradient(180deg, rgba(255,255,255,.09), rgba(255,255,255,.03)); box-shadow: inset 0 1px 0 rgba(255,255,255,.1); }
+
+/* タイトルのタイル: 縁が光るガラス板 */
+.tile { background: linear-gradient(180deg, rgba(40,44,96,.55), rgba(14,16,40,.65)); border: 1px solid rgba(255,255,255,.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 6px 18px rgba(0,0,0,.3); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.tile::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; background: var(--frame); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: .55; pointer-events: none; }
+.tile-ico { box-shadow: inset 0 0 12px rgba(94,240,255,.25), 0 0 14px rgba(94,240,255,.15); }
+.tile.g-grow .tile-ico { background: linear-gradient(135deg, rgba(255,214,120,.28), rgba(180,90,255,.22)); color: var(--gold2); }
+.tile.g-chal .tile-ico { background: linear-gradient(135deg, rgba(255,90,120,.28), rgba(120,40,160,.22)); color: #ff9db0; }
+.tile.g-rec .tile-ico { background: linear-gradient(135deg, rgba(200,210,255,.18), rgba(90,100,180,.18)); color: #cfdaff; }
+.stat-pill { background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03)); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+
+/* 新しいロゴ: 星の結晶と光の軌道 */
+.logo-orb { width: 120px; height: 120px; }
+.logo-orb::after { content: ''; position: absolute; inset: 36px; background: conic-gradient(from 0deg, #fff, #9ff5ff, #c58bff, #ffe9a8, #fff); clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%); animation: spin 14s linear infinite; filter: drop-shadow(0 0 10px #fff); opacity: .9; }
+.logo h1 { position: relative; }
+.logo .l1 { letter-spacing: .14em; }
+.logo .l2 { letter-spacing: .2em; margin-right: -.2em; }
+.tagline { background: linear-gradient(90deg, transparent, rgba(245,215,138,.9), transparent); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; }
+.logo::after { content: ''; display: block; width: 180px; height: 1px; margin-top: 10px; background: linear-gradient(90deg, transparent, var(--gold2), transparent); box-shadow: 0 0 8px var(--gold2); }
+
+/* シート (モーダル): 装飾の縁と角飾り */
+.sheet { background: var(--glass2); box-shadow: 0 -20px 60px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.1); }
+.sheet::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; background: var(--frame); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; opacity: .8; }
+.sheet::after { content: ''; position: absolute; left: 50%; top: -1px; width: 120px; height: 3px; margin-left: -60px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--gold2), transparent); box-shadow: 0 0 12px var(--gold2); pointer-events: none; }
+.sheet-head h2 { background: linear-gradient(180deg, #fff, #cfe0ff 60%, #a9b8ff); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 8px rgba(160,190,255,.35)); }
+.sheet-head h2 .ico { color: var(--gold2); }
+
+/* 下部の操作パネルとタブ */
+#tabs { background: linear-gradient(180deg, rgba(22,24,56,.98), rgba(12,14,34,.98)); box-shadow: 0 -1px 0 rgba(245,215,138,.18), 0 -8px 24px rgba(0,0,0,.35); }
+.tab.active { text-shadow: 0 0 10px rgba(160,230,255,.6); }
+.tab.flash { animation: tabFlash 1s ease-out 2; }
+@keyframes tabFlash { 0%, 100% { color: var(--dim); } 50% { color: #ffe9a8; text-shadow: 0 0 12px #ffd54d; } }
+#panel { background: radial-gradient(100% 60% at 50% 0%, rgba(60,50,140,.18), transparent 70%), var(--panel); }
+#hud { background: linear-gradient(180deg, rgba(10,12,30,.0), rgba(10,12,30,.85) 40%); }
+
+/* HP バー: 光沢と目盛り */
+.hpbar { height: 15px; border: 1px solid rgba(255,255,255,.22); box-shadow: 0 2px 12px rgba(0,0,0,.5), 0 0 0 1px rgba(0,0,0,.6); }
+.hpbar::after { content: ''; position: absolute; inset: 0; border-radius: 7px; background: linear-gradient(180deg, rgba(255,255,255,.35), transparent 45%), repeating-linear-gradient(90deg, transparent 0 9.6%, rgba(0,0,0,.35) 9.6% 10%); pointer-events: none; }
+.hpbar.boss { height: 17px; border-color: rgba(255,150,190,.6); box-shadow: 0 0 16px rgba(255,60,120,.45), 0 0 0 1px rgba(0,0,0,.6); }
+.enemy-name.boss { text-shadow: 0 0 12px rgba(255,80,130,.8), 0 1px 4px #000; letter-spacing: .14em; }
+
+/* ───── 強化パネル ───── */
+.up-cats { position: sticky; top: -10px; z-index: 3; display: flex; gap: 5px; margin: -10px -10px 6px; padding: 8px 10px 6px; overflow-x: auto; scrollbar-width: none; background: linear-gradient(180deg, rgba(14,16,38,.98) 70%, rgba(14,16,38,0)); }
+.up-cats::-webkit-scrollbar { display: none; }
+.up-cats button { position: relative; flex: none; display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 10px 0 8px; border-radius: 999px; font-size: 12px; font-weight: 800; color: var(--sub); background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.up-cats button .ico { width: 14px; height: 14px; color: var(--cc); }
+.up-cats button.active { color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--cc) 30%, transparent), color-mix(in srgb, var(--cc) 10%, transparent)); border-color: color-mix(in srgb, var(--cc) 60%, transparent); box-shadow: 0 0 12px color-mix(in srgb, var(--cc) 35%, transparent); }
+.up-cats button em { font-style: normal; font-family: var(--num); font-size: 10px; min-width: 15px; height: 15px; line-height: 15px; border-radius: 8px; padding: 0 4px; background: color-mix(in srgb, var(--cc) 75%, #000); color: #fff; display: none; }
+.up-cats button.has em { display: inline-block; }
+.up-cats button.new::after { content: ''; position: absolute; top: 2px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--mag); box-shadow: 0 0 6px var(--mag); }
+.up-row { position: relative; overflow: hidden; border-color: rgba(255,255,255,.07); background: linear-gradient(90deg, color-mix(in srgb, var(--cc) 9%, transparent), rgba(255,255,255,.02) 40%); }
+.up-row::before { content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--cc); opacity: .55; }
+.up-row .up-icon { position: relative; color: var(--cc); background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--cc) 35%, transparent), color-mix(in srgb, var(--cc) 8%, #0b0d22) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 35%, transparent); }
+.up-row[data-id] .up-icon { color: var(--cc); }
+.up-lb { position: absolute; inset: -3px; border-radius: 14px; pointer-events: none; }
+.up-row.lb1 .up-lb { box-shadow: 0 0 0 1px rgba(245,215,138,.45); }
+.up-row.lb2 .up-lb { box-shadow: 0 0 0 1.5px rgba(245,215,138,.8), 0 0 10px rgba(245,215,138,.35); }
+.up-row.lb3 .up-lb { box-shadow: 0 0 0 2px #ffe9a8, 0 0 14px rgba(255,214,90,.6); animation: lbGlow 2.4s ease-in-out infinite; }
+.up-row.lb3 .up-icon { color: #ffe9a8; }
+@keyframes lbGlow { 50% { box-shadow: 0 0 0 2px #fff6cf, 0 0 20px rgba(255,214,90,.85); } }
+.up-row.can { border-color: color-mix(in srgb, var(--cc) 35%, transparent); }
+.up-row.can .up-icon { animation: upCan 1.8s ease-in-out infinite; }
+@keyframes upCan { 50% { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 70%, transparent), 0 0 14px color-mix(in srgb, var(--cc) 55%, transparent); } }
+.up-new { display: none; font-style: normal; font-size: 9px; font-weight: 900; letter-spacing: .08em; padding: 1px 5px; border-radius: 5px; background: linear-gradient(90deg, #ff4fd8, #ff8a5c); color: #fff; box-shadow: 0 0 8px rgba(255,79,216,.6); align-self: center; }
+.up-row.new .up-new { display: inline-block; }
+.up-row.maxed { opacity: .85; }
+.up-desc .ud { color: var(--dim); font-size: 10.5px; margin-left: 4px; }
+.up-mile i { background: linear-gradient(90deg, color-mix(in srgb, var(--cc) 80%, #fff), var(--gold2)); }
+.up-mile-t .mt { color: var(--gold2); font-weight: 700; }
+.up-tease { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px; border-radius: 14px; border: 1px dashed rgba(255,255,255,.14); color: var(--dim); font-size: 12px; }
+.up-tease .ico { width: 16px; height: 16px; }
+.up-tease b { color: #cfe0ff; }
+.up-buy { background: linear-gradient(180deg, #56ecff, #2185ff 60%, #3b3fd8); box-shadow: 0 4px 14px rgba(40,150,255,.35), inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(10,0,80,.3); }
+
+/* ───── 自動光撃ボタン ───── */
+.as-btn { position: absolute; z-index: 6; left: 8px; bottom: 10px; width: 58px; height: 58px; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #8e94b8; background: radial-gradient(circle at 50% 35%, rgba(60,56,100,.9), rgba(14,14,34,.92)); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 6px 16px rgba(0,0,0,.45); }
+.as-btn .as-ring { position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; }
+.as-btn.on { color: #fff3cf; border-color: rgba(255,226,150,.6); box-shadow: 0 0 18px rgba(255,214,120,.45), inset 0 0 14px rgba(255,214,120,.25); }
+.as-btn.on .as-ring { border-color: rgba(255,232,160,.85) transparent rgba(255,232,160,.4) transparent; animation: spin 2.4s linear infinite; }
+.as-btn.on.fast .as-ring { animation-duration: .8s; }
+.as-ico .ico { width: 18px; height: 18px; }
+.as-t { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+.as-t b { font-family: var(--font); font-size: 10px; font-weight: 900; letter-spacing: .05em; }
+.as-t small { font-family: var(--num); font-size: 9.5px; font-weight: 800; opacity: .9; }
+.as-btn:active { transform: scale(.92); }
+
+/* ───── ボス登場 ───── */
+.boss-intro { position: absolute; left: 0; right: 0; top: 30%; pointer-events: none; animation: biIn 2.6s cubic-bezier(.2,.9,.3,1) forwards; }
+.bi-band { position: relative; padding: 12px 0 10px; text-align: center; background: linear-gradient(90deg, transparent, rgba(10,2,16,.82) 15%, rgba(10,2,16,.82) 85%, transparent); border-top: 1px solid var(--bc); border-bottom: 1px solid var(--bc); box-shadow: 0 0 30px color-mix(in srgb, var(--bc) 35%, transparent); }
+.bi-band small { display: block; font-size: 10px; font-weight: 900; letter-spacing: .35em; color: var(--bc); animation: blink .5s steps(2) 3; }
+.bi-band b { display: block; font-family: var(--font); font-size: 26px; font-weight: 900; letter-spacing: .12em; color: #fff; text-shadow: 0 0 16px var(--bc), 0 2px 0 rgba(0,0,0,.6); }
+.bi-danger { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: #ffd0da; }
+.bi-danger i { font-style: normal; opacity: .25; }
+.bi-danger em { font-style: normal; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--bc) 30%, transparent); }
+.boss-intro.lv5 .bi-band b, .boss-intro.lv4 .bi-band b { animation: biShake .12s 6; }
+@keyframes biIn { 0% { opacity: 0; transform: scaleY(.1); } 10% { opacity: 1; transform: scaleY(1.1); } 16% { transform: scaleY(1); } 82% { opacity: 1; } 100% { opacity: 0; transform: translateX(30px); } }
+@keyframes biShake { 50% { transform: translateX(3px); } }
+
+/* ───── 輪廻・帰還の全画面演出 ───── */
+.pfx-cv { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 89; pointer-events: auto; transition: opacity .35s; }
+.pfx-cv.out { opacity: 0; pointer-events: none; }
+.pfx.txt-only { background: none; z-index: 91; }
+
+/* 演出控えめ (光の点滅・揺れを減らす) */
+body.calm .banner, body.calm .boss-intro, body.calm .pfx { animation-duration: .01s !important; }
+body.calm .up-row.can .up-icon, body.calm .up-row.lb3 .up-lb, body.calm .btn.primary::after, body.calm .btn.gold::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { .btn.primary::after, .btn.gold::after, .up-row.can .up-icon { animation: none; } }
+
+/* 画質設定 */
+.gfx-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 10px; }
+.gfx-presets button { padding: 9px 4px; border-radius: 12px; font-size: 13px; font-weight: 800; background: rgba(255,255,255,.05); border: 1px solid var(--line); color: var(--sub); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.gfx-presets button small { font-size: 9.5px; font-weight: 600; opacity: .8; }
+.gfx-presets button.active { color: #fff; border-color: rgba(245,215,138,.7); background: linear-gradient(180deg, rgba(245,215,138,.22), rgba(245,215,138,.05)); box-shadow: 0 0 12px rgba(245,215,138,.3); }
+.set-note { font-size: 11px; color: var(--dim); margin: -2px 0 8px; line-height: 1.5; }

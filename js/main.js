@@ -1,4 +1,5 @@
 // エントリーポイント: ゲームループ・入力・イベント連携・保存
+import { playPrestigeAnim } from './fx-overlay.js';
 import { Game } from './game.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
@@ -85,6 +86,15 @@ class App {
     if (this.renderer.quality !== s.quality) { this.renderer.quality = s.quality; this.renderer.resize(); }
     setNotation(s.notation);
     this.game.autoRush = s.autoRush;
+    this.game.asOn = s.autoStrike !== false;
+    const R = this.renderer;
+    R.particleK = { low: 0.35, mid: 0.65, high: 1, max: 1.4 }[s.particles] || 1;
+    R.glowOn = s.glow !== false; R.bgAnim = s.bgAnim !== false; R.artFx = s.artFx !== false;
+    R.reduceFlash = !!s.reduceFlash; R.dynQ = s.dynQ !== false;
+    this.fpsCap = +s.fpsCap || 60;
+    document.body.classList.toggle('calm', !!s.reduceFlash);
+    if (this.titleBg) { this.titleBg.bgAnim = R.bgAnim; this.titleBg.quality = s.quality; }
+    this.ui.updateAsBtn && this.ui.updateAsBtn();
     this.ui.cache = {};
     if (this.game.run) { this.ui.updateUpgrades(true); this.ui.slow(); }
   }
@@ -103,7 +113,8 @@ class App {
     this.ui.clearHints();
     this.ui.showScreen('scr-title');
     this.ui.updateTitle();
-    this.sound.setMode('normal');
+    this.sound.setMode('title');
+    this.sound.setIntensity(0);
     setTimeout(() => this.checkSysIntro(), boot ? 900 : 350);
   }
   /** 新しく解放された機能の案内 (タイトル画面で、他の画面が開いていない時) */
@@ -166,7 +177,7 @@ class App {
     this.ui.setTab(this.ui.tab);
     this.ui.buildArtBar();
     this.ui.slow();
-    this.sound.setMode(r.enemy.type === 'boss' ? 'boss' : 'normal');
+    this.sound.setMode(this.battleMode(r.enemy));
     if (r.depth === 1 && r.stats.taps === 0) {
       setTimeout(() => {
         const b = document.getElementById('battle').getBoundingClientRect();
@@ -201,8 +212,18 @@ class App {
       }
     };
     battle.addEventListener('pointerdown', onDown, { passive: false });
+    document.getElementById('btn-as').addEventListener('click', (e) => { e.stopPropagation(); this.toggleAutoStrike(); });
     battle.addEventListener('touchstart', (e) => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
     battle.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  /** 敵に合わせた戦闘曲 */
+  battleMode(e) {
+    if (!e) return 'normal';
+    if (e.ev === 'raid') return 'raid';
+    if (e.type === 'boss' || e.sp) return 'boss';
+    if (e.type === 'elite') return 'elite';
+    return 'normal';
   }
 
   tryRush() {
@@ -211,6 +232,16 @@ class App {
     if (r.rushT > 0) return;
     if (r.rush >= 100) this.game.startRush();
     else { this.sound.denied(); this.ui.toast('ゲージが溜まっていません', 'タップや撃破でラッシュゲージが溜まります', 'rush', 'info', 1800); }
+  }
+
+  toggleAutoStrike() {
+    this.settings.autoStrike = !(this.settings.autoStrike !== false);
+    this.game.asOn = this.settings.autoStrike;
+    this.sound.ui();
+    this.ui.updateAsBtn();
+    this.ui.updateUpgrades(true);
+    this.ui.toast(this.game.asOn ? '自動光撃 ON' : '自動光撃 OFF', this.game.asOn ? '手動のタップと同時に使えます' : 'タップは手動のみになります', 'laser', 'info', 1200);
+    this.save();
   }
 
   buy(id, mode) {
@@ -223,14 +254,18 @@ class App {
   // ───────── ゲームイベント ─────────
   bindGame() {
     const g = this.game, R = () => this.renderer, ui = this.ui, snd = this.sound;
+    const inGame = () => this.screen === 'game' && g.run;
     g.on('spawn', (e) => {
       R().onSpawn(e); ui.onSpawn(e);
-      if (g.run && g.run.rushT <= 0) snd.setMode(e.type === 'boss' ? 'boss' : 'normal');
+      if (g.run && g.run.rushT <= 0) snd.setMode(this.battleMode(e));
+      if (e.type === 'boss' || e.sp || e.ev === 'raid') ui.bossIntro(e);
     });
     g.on('hit', (h) => {
       if (this.screen !== 'game') return;
       R().onHit(h);
       if (h.kind === 'auto') { R().onAutoShot(); if (Math.random() < 0.25) snd.autoShot(); }
+      else if (h.kind === 'autotap') snd.asShot(h.tier);
+      else if (h.kind === 'chase') snd.chase();
       else if (h.kind === 'double') snd.hit(g.run ? g.run.combo : 1, h.tier);
     });
     g.on('kill', ({ enemy, reward }) => {
@@ -280,7 +315,7 @@ class App {
       snd.rushStart(); snd.setMode('rush');
       if (this.settings.haptic) haptic(true);
     });
-    g.on('rushEnd', () => { snd.setMode(g.run && g.run.enemy && g.run.enemy.type === 'boss' ? 'boss' : 'normal'); });
+    g.on('rushEnd', () => { snd.setMode(this.battleMode(g.run && g.run.enemy)); });
     g.on('thunder', (d) => { if (this.screen === 'game') { R().onThunder(d); snd.thunder(); } });
     g.on('shatter', () => { if (this.screen === 'game') { R().onShatter(); snd.shatter(); } });
     g.on('flare', () => { if (this.screen === 'game') { R().onFlare(); snd.flare(); } });
@@ -311,15 +346,40 @@ class App {
       const [a, b] = map[kind];
       ui.banner(a, b, 'gold', 1600);
     });
-    g.on('upgrade', ({ id, lv, n, milestone }) => {
-      this.sound.buy(milestone);
-      if (milestone) {
+    g.on('upgrade', ({ id, lv, n, milestone, miles, auto }) => {
+      this.sound.buy(milestone || (miles && miles.length));
+      if (miles && miles.length) {
+        const u = UPGRADE_MAP[id];
+        ui.flashUpgrade(id);
+        if (!auto || this.settings.fx === 'high') ui.toast(`★ ${u.name} 節目ボーナス`, miles.join('・'), 'boost', 'core', 2200);
+        if (inGame()) R().onMilestone(id);
+        snd.limitBreak();
+      } else if (milestone && !auto) {
         const u = UPGRADE_MAP[id];
         const k = Math.floor(lv / u.step) - Math.floor((lv - (n || 1)) / u.step);
         ui.flashUpgrade(id);
         ui.toast(`${u.name} Lv${Math.floor(lv / u.step) * u.step} 到達`, `ダメージ×${fmt((u.stepMul + (id === 'tap' ? g.S.stepTap : g.S.stepAuto)) ** Math.max(1, k))}！`, 'boost', 'info', 1600);
       }
     });
+    g.on('upUnlock', ({ ids, as }) => {
+      if (as) {
+        snd.unlockFx();
+        ui.banner('自動光撃 解放', '核が自動で光撃を放つ (戦闘画面左下でON/OFF)', 'gold', 2600);
+        ui.updateAsBtn();
+      }
+      const names = ids.map((id) => UPGRADE_MAP[id] && UPGRADE_MAP[id].name).filter(Boolean);
+      if (names.length) {
+        if (!as) snd.unlockFx();
+        ui.toast(`新しい強化: ${names.join('・')}`, '強化タブに追加されました', 'boost', 'core', 2600);
+        const t = document.querySelector('#tabs [data-tab=up]');
+        if (t) { t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); }
+        ui.updateUpgrades(true);
+      }
+    });
+    g.on('volley', (d) => { if (inGame()) R().onVolley(d); });
+    g.on('chase', (d) => { if (inGame()) R().onChase(d); });
+    g.on('execute', (d) => { if (!inGame()) return; R().onExecute(d); snd.execute(); });
+    g.on('weakpt', (d) => { if (!inGame()) return; R().onWeakPoint(d); snd.weakpt(); });
     g.on('ach', (a) => { ui.toast(`実績解除: ${a.name}`, `${a.desc} ・ 星核 +${fmt(a.reward)}`, 'trophy', 'ach', 3200); snd.achieve(); this.save(); });
     g.on('coreUnlock', (c) => { ui.toast(`新たな核を解放: ${c.name}`, 'タイトルの「核」から選択できます', 'core', 'core', 3600); });
     g.on('life', () => ui.updateLives());
@@ -370,8 +430,12 @@ class App {
       this.screen = 'title';
       ui.showScreen('scr-title');
       ui.updateTitle();
-      snd.setMode('normal');
-      setTimeout(() => ui.showRunEnd(s), 60);
+      snd.setMode('title');
+      const pf = this.settings.prestigeFx || 'full';
+      if (pf !== 'off' && s.reason !== 'abandonQuick') {
+        playPrestigeAnim(0, { color: '#9ff3ff', color2: '#ffe9a8', short: true });
+        setTimeout(() => ui.showRunEnd(s), 700);
+      } else setTimeout(() => ui.showRunEnd(s), 60);
     });
   }
 
@@ -400,9 +464,9 @@ class App {
     g.on('art', ({ id, auto }) => {
       if (!inGame()) return;
       R().onArt(id);
-      if (!auto) snd.skill(true);
+      snd.art(id);
       const a = ART_MAP[id];
-      if (a && (!auto || this.settings.fx === 'high')) ui.banner(a.name, '', 'syn', 900);
+      if (a && this.settings.artFx === false && (!auto || this.settings.fx === 'high')) ui.banner(a.name, '', 'syn', 900);
       ui.updateArtBar();
     });
     g.on('artsChange', () => ui.buildArtBar());
@@ -475,6 +539,8 @@ class App {
 
   // ───────── ループ ─────────
   loop(ts) {
+    // FPS 上限 (30 の時は1フレームおきに処理して発熱・電池を抑える)
+    if (this.fpsCap === 30 && ts - this.last < 1000 / 34) { requestAnimationFrame((t) => this.loop(t)); return; }
     const dt = Math.min(0.1, Math.max(0, (ts - this.last) / 1000));
     this.last = ts;
     if (!this.paused && !document.hidden) {
@@ -492,7 +558,16 @@ class App {
       R.frame(R.hitstop > 0 ? dt * 0.35 : dt);
       if (this.game.run) this.ui.frame(dt);
       this.slowAcc += dt;
-      if (this.slowAcc > 0.12) { this.slowAcc = 0; if (this.game.run) this.ui.slow(); }
+      if (this.slowAcc > 0.12) {
+        this.slowAcc = 0;
+        const r = this.game.run;
+        if (r) {
+          this.ui.slow();
+          // BGM の盛り上がり: コンボ・ラッシュ・ボスの残り時間
+          const bossK = r.enemy && r.enemy.type === 'boss' && r.bossMax > 0 && isFinite(r.bossT) ? 1 - r.bossT / r.bossMax : 0;
+          this.sound.setIntensity(Math.min(1, Math.min(r.combo || 0, 100) / 100 * 0.6 + (r.rushT > 0 ? 1 : 0) + bossK * 0.5));
+        }
+      }
       this.sysAcc = (this.sysAcc || 0) + dt;
       if (this.sysAcc > 2) { this.sysAcc = 0; this.checkSysToast(); }
       this.saveAcc += dt;

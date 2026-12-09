@@ -84,6 +84,7 @@ export function newPerm() {
     rar: { M: false, D: false, T: false, G: false },
     auto: {}, keepAuto: {}, keepAll: {}, keepChal: false, keepMeta: 0, startPts: [0, 0, 0, 0, 0, 0],
     rules: {},
+    asSpd: 0, asLg: 0, asTier: 0,
   };
 }
 
@@ -106,6 +107,7 @@ export const SKILLS = {
     nd('t_all', 3, 1, '業火の記憶', 'fire', 40, 1, 1.6, ['t_root'], (P, lv) => { P.lgAll += LG2 * lv; }, (lv) => `全ダメージ${M(LG2 * lv)}`),
     nd('t_gold', 1, 1, '光子の記憶', 'gain', 30, 1, 1.5, ['t_root'], (P, lv) => { P.lgGold += LG2 * lv; }, (lv) => `光子獲得${M(LG2 * lv)}`),
     nd('t_core', 5, 1, '星核の記憶', 'core', 30, 2, 1.55, ['t_root'], (P, lv) => { P.lgCore += lg(1.6) * lv; }, (lv) => `獲得星核${M(lg(1.6) * lv)}`),
+    nd('t_strike', 3, 2, '光撃の自律', 'laser', 25, 2, 1.55, ['t_all'], (P, lv) => { P.asSpd += 0.06 * lv; P.asLg += LG2 * lv; }, (lv) => `自動光撃の回数+${6 * lv}%・ダメージ${M(LG2 * lv)}`),
     nd('t_tap', 2, 2, '光撃の継承', 'tap', 25, 2, 1.5, ['t_all'], (P, lv) => { P.lgTap += lg(2.5) * lv; }, (lv) => `タップダメージ${M(lg(2.5) * lv)}`),
     nd('t_auto', 4, 2, '衛星の継承', 'orbit', 25, 2, 1.5, ['t_all'], (P, lv) => { P.lgAuto += lg(2.5) * lv; }, (lv) => `衛星DPS${M(lg(2.5) * lv)}`),
     nd('t_cost', 0, 2, '倹約の知恵', 'gem', 15, 2, 1.7, ['t_gold'], (P, lv) => { P.lgCost += lg(0.85) * lv; }, (lv) => `光子強化のコスト×${(0.85 ** lv).toFixed(3)}`),
@@ -155,6 +157,7 @@ export const SKILLS = {
     nd('a_tp', 1, 1, '輪廻の奔流', 'rebirth', 30, 1, 1.6, ['a_root'], (P, lv) => { P.lgPt[1] += lg(1 + lv); }, (lv) => `転生ポイント×${1 + lv}`),
     nd('a_keepauto', 5, 1, '輪廻の記憶', 'auto', 1, 2, 1, ['a_root'], (P) => { P.keepAuto[1] = true; }, () => '覚醒以上のリセットでも、転生ボードの自動化スキルを失わない', { kind: 'auto' }),
     nd('a_startTP', 1, 2, '輪廻の種', 'rebirth', 10, 3, 1.8, ['a_tp'], (P, lv) => { P.startPts[1] = Math.max(P.startPts[1], lg(5) + lg(4) * (lv - 1)); }, (lv) => `覚醒以上のリセット後、転生ポイント${fmt(5 * 4 ** (lv - 1))}を持って始める`),
+    nd('a_strike', 2, 1, '自律の覚醒', 'laser', 20, 3, 1.7, ['a_all'], (P, lv) => { P.asSpd += 0.05 * lv; P.asLg += lg(3) * lv; }, (lv) => `自動光撃の回数+${5 * lv}%・ダメージ${M(lg(3) * lv)}`),
     nd('a_tapauto', 2, 2, '双極の覚醒', 'orbit', 25, 2, 1.6, ['a_all'], (P, lv) => { P.lgTap += lg(3) * lv; P.lgAuto += lg(3) * lv; }, (lv) => `タップと衛星${M(lg(3) * lv)}`),
     nd('a_autorun', 4, 2, '自動周回', 'auto', 1, 3, 1, ['a_keepauto'], (P) => { P.auto.run = true; }, () => '進行が止まったら自動で帰還して再出撃する(放置で周回できる)', { kind: 'auto' }),
     nd('a_mythic', 6, 2, '神話の鍵', 'gem', 5, 4, 2, ['a_keepauto'], (P, lv) => { P.rarBoost.M += 0.3 * lv; }, (lv) => `神話の星紋の出現率+${30 * lv}%`),
@@ -203,6 +206,7 @@ export const SKILLS = {
     nd('c_tp', 5, 1, '輪廻の大河', 'rebirth', 30, 1, 1.6, ['c_root'], (P, lv) => { P.lgPt[1] += lg(1 + lv); }, (lv) => `転生ポイント×${1 + lv}`),
     nd('c_keepA', 0, 2, '覚醒の記憶', 'auto', 1, 3, 1, ['c_ap'], (P) => { P.keepAuto[2] = true; P.keepAuto[1] = true; }, () => '超越以上のリセットでも、覚醒・転生ボードの自動化スキルを失わない', { kind: 'auto' }),
     nd('c_gold', 1, 2, '富の超越', 'gain', 25, 2, 1.7, ['c_ap'], (P, lv) => { P.lgGold += lv; P.lgCore += lv; }, (lv) => `光子と星核${M(lv)}`),
+    nd('c_strike', 3, 2, '超越光撃', 'laser', 10, 5, 2, ['c_all'], (P, lv) => { P.asLg += lv; if (lv >= 10) P.asTier += 1; }, (lv) => `自動光撃のダメージ${M(lv)}${lv >= 10 ? '・会心段階+1' : ' (Lv10で会心段階+1)'}`),
     nd('c_step', 2, 2, '光撃の律', 'tap', 10, 3, 2.2, ['c_all'], (P, lv) => { P.stepTap += 0.1 * lv; }, (lv) => `光撃の「10Lvごとの倍率」×2 → ×${(2 + 0.1 * lv).toFixed(1)}`),
     nd('c_astep', 4, 2, '衛星の律', 'orbit', 10, 3, 2.2, ['c_all'], (P, lv) => { P.stepAuto += 0.1 * lv; }, (lv) => `衛星の「10Lvごとの倍率」×2 → ×${(2 + 0.1 * lv).toFixed(1)}`),
     nd('c_divine', 6, 2, '神域の鍵', 'gem', 5, 5, 2, ['c_tp'], (P, lv) => { P.rarBoost.D += 0.3 * lv; }, (lv) => `神域の星紋の出現率+${30 * lv}%`),
@@ -250,6 +254,7 @@ export const SKILLS = {
     nd('j_keepC', 5, 1, '試練の記憶', 'flag', 1, 2, 1, ['j_root'], (P) => { P.keepChal = true; }, () => '次元昇華以上のリセットでも、試練の達成状況を保持する', { kind: 'auto' }),
     nd('j_startCP', 0, 2, '超越の種', 'transcend', 10, 4, 2, ['j_cp'], (P, lv) => { P.startPts[3] = Math.max(P.startPts[3], lg(3) + lg(4) * (lv - 1)); P.startPts[2] = Math.max(P.startPts[2], 2 + lg(3) * lv); }, (lv) => `次元昇華以上のリセット後、超越ポイント${fmt(3 * 4 ** (lv - 1))}・覚醒ポイント${fmt(100 * 3 ** lv)}を持って始める`),
     nd('j_tp', 1, 2, '万象の輪廻', 'rebirth', 30, 2, 1.7, ['j_cp'], (P, lv) => { P.lgPt[1] += lg(1 + lv); P.lgPt[2] += lg(1 + lv); }, (lv) => `転生・覚醒ポイント×${1 + lv}`),
+    nd('j_strike', 4, 1, '次元光撃', 'laser', 10, 5, 2, ['j_all'], (P, lv) => { P.asSpd += 0.15 * lv; P.asLg += 2 * lv; }, (lv) => `自動光撃の回数+${15 * lv}%・ダメージ${M(2 * lv)}`),
     nd('j_gold', 2, 2, '次元の富', 'gain', 25, 3, 1.8, ['j_all'], (P, lv) => { P.lgGold += 2 * lv; P.lgCore += 2 * lv; }, (lv) => `光子と星核${M(2 * lv)}`),
     nd('j_furn', 3, 2, '炉心強化', 'fire', 30, 2, 1.7, ['j_all'], (P, lv) => { P.lgFurn += LG2 * lv; }, (lv) => `次元炉のエネルギー生成${M(LG2 * lv)}`),
     nd('j_autop3', 5, 2, '自動超越', 'auto', 1, 6, 1, ['j_keepC'], (P) => { P.auto.p3 = true; }, () => '設定した条件を満たすと自動で超越する', { kind: 'auto' }),
@@ -413,7 +418,9 @@ export function lawCost(l, lv) { return N.fromLog(Math.log10(l.c0) + lv * Math.l
 // ───────────────────────────── 図鑑 ─────────────────────────────
 export const CODEX_TOTAL = CARDS.length;
 export function codexCount(m) { let n = 0; for (const id in (m.codex || {})) if (m.codex[id].n > 0) n++; return n; }
-export function codexPct(m) { return codexCount(m) / CODEX_TOTAL; }
+/** 収集率の基準 (v3.1 で追加した星紋はボーナス扱い: 追加で既存の収集率が下がらないように) */
+export const CODEX_BASE = CARDS.filter((c) => !c.v31).length;
+export function codexPct(m) { return Math.min(1, codexCount(m) / CODEX_BASE); }
 export function countCodexRank(m, rank) { let n = 0; for (const c of CARDS) if (m.codex && m.codex[c.id] && RARITY[c.r].rank >= rank && c.r !== 'F') n++; return n; }
 /** 熟練度の星 (同じ星紋を何度も獲得すると増える) */
 export function masteryStars(n) { return n >= 30 ? 3 : n >= 10 ? 2 : n >= 3 ? 1 : 0; }

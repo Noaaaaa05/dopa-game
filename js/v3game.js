@@ -18,7 +18,7 @@ const lsum = (a, b) => {
   if (a === -Infinity) return b; if (b === -Infinity) return a;
   return a > b ? a + LOG(1 + 10 ** (b - a)) : b + LOG(1 + 10 ** (a - b));
 };
-const KIND_EL = { tap: 'tap', autotap: 'tap', double: 'tap', auto: 'sat', sat: 'sat', spirit: 'sat', burn: 'fire', flare: 'fire', shatter: 'frost', thunder: 'thunder', chain: 'thunder', art: 'art', break: 'art' };
+const KIND_EL = { tap: 'tap', autotap: 'tap', double: 'tap', chase: 'tap', auto: 'sat', sat: 'sat', spirit: 'sat', burn: 'fire', flare: 'fire', shatter: 'frost', thunder: 'thunder', chain: 'thunder', art: 'art', break: 'art' };
 const burnOn = (S) => { S.burnMax = Math.max(S.burnMax, 6); if (S.burnPct === 0) S.burnPct = 0.2; };
 const frostOn = (S) => { S.frostMax = Math.max(S.frostMax, 10); if (S.frostAmp === 0) S.frostAmp = 0.03; if (S.shatterMul === 0) S.shatterMul = 8; };
 const thunderOn = (S) => { S.thunderChance = Math.max(S.thunderChance, 0.05); };
@@ -347,11 +347,12 @@ export const V3 = {
       if (!this._absorbT || this._absorbT < r.stats.time - 1) { this._absorbT = r.stats.time; this.emit('absorb', { el }); }
       return null;
     }
-    if (ab.weak && ab.weak === el) a += 2;
+    const S = this.S, keep = 1 - Math.min(1, S.pierce || 0); // 貫通: 耐性・障壁を無視する割合
+    if (ab.weak && ab.weak === el) a += 2 + (S.weakBonus || 0);
     const mirTap = ab.mirror && e.mirPh === 0, mirSat = ab.mirror && e.mirPh === 1;
-    if ((ab.tapRes || mirTap) && el === 'tap') a -= 2;
-    if ((ab.satRes || mirSat) && el === 'sat') a -= 2;
-    if (ab.critRes && tier > 0) a -= 0.5 * this.critLog(tier);
+    if ((ab.tapRes || mirTap) && el === 'tap') a -= 2 * keep;
+    if ((ab.satRes || mirSat) && el === 'sat') a -= 2 * keep;
+    if (ab.critRes && tier > 0) a -= 0.5 * this.critLog(tier) * keep;
     if (r.arT > 0) a += LOG(3);
     // 眷属: いる間は本体への被ダメージ×0.1
     if (e.adds > 0) {
@@ -365,7 +366,7 @@ export const V3 = {
     if (ab.cap) a = Math.min(a, e.maxHp.l + LOG(ab.cap));
     // 障壁
     if (e.bar && !e.bar.zero) {
-      if (!(tier >= 2 || kind === 'break')) a -= LOG(5);
+      if (!(tier >= 2 || kind === 'break')) a -= LOG(5) * keep;
       const amt = N.fromLog(a);
       if (kind === 'break' || amt.gte(e.bar)) {
         const left = kind === 'break' ? null : amt.sub(e.bar);

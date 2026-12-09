@@ -2,6 +2,7 @@
 import { TIER_COLORS, TIER_NAMES, CORE_MAP } from './data.js';
 import { fmt, seeded, ease, clamp } from './util.js';
 import { RenderV3 } from './render-v3.js';
+import { RenderFX } from './render-fx.js';
 
 const TAU = Math.PI * 2;
 
@@ -41,11 +42,11 @@ export class Renderer {
     this.resize();
   }
 
-  get maxParts() { return this.quality === 'low' ? 160 : 520; }
+  get maxParts() { return Math.round((this.quality === 'low' ? 160 : this.quality === 'max' ? 700 : 520) * (this.particleK || 1) * (this.dynK || 1)); }
 
   resize() {
     const r = this.cv.getBoundingClientRect();
-    this.dpr = Math.min(this.quality === 'low' ? 1.25 : 2, window.devicePixelRatio || 1);
+    this.dpr = Math.min(this.quality === 'low' ? 1.25 : this.quality === 'max' ? 3 : 2, window.devicePixelRatio || 1);
     this.W = Math.max(1, r.width); this.H = Math.max(1, r.height);
     this.cv.width = Math.round(this.W * this.dpr);
     this.cv.height = Math.round(this.H * this.dpr);
@@ -55,6 +56,7 @@ export class Renderer {
     for (let i = 0; i < n; i++) this.bgStars.push({ x: Math.random() * this.W, y: Math.random() * this.H, z: 0.2 + Math.random() * 0.8, tw: Math.random() * TAU });
     this.buildNebula(true);
     this.buildVignette();
+    this._deepKey = null; this.planet = null;
     if (this.vis) this.vis.R = this.radiusFor(this.vis.e.type);
     // ダメージ数字がHPバー等のUIに被らないための上限
     const eu = document.getElementById('enemy-ui');
@@ -90,6 +92,7 @@ export class Renderer {
   }
   drawGlow(x, y, size, color, alpha = 1) {
     const c = this.ctx;
+    if (this.glowOn === false && size > 140) alpha *= 0.35;
     c.globalAlpha = alpha;
     c.drawImage(this.glow(color), x - size / 2, y - size / 2, size, size);
     c.globalAlpha = 1;
@@ -139,6 +142,7 @@ export class Renderer {
     if (z.hue === this.hue && z.hue2 === this.hue2 && this.neb) return;
     this.hue = z.hue; this.hue2 = z.hue2;
     this.buildNebula(false);
+    this.planet = null;
   }
   setCore(id) {
     const c = CORE_MAP[id] || CORE_MAP.white;
@@ -475,10 +479,18 @@ export class Renderer {
     this.parts.push(p);
   }
   addShake(v) { if (this.shakeOn) this.shake = Math.min(28, this.shake + v); }
-  doFlash(a, col = '255,255,255') { if (a > this.flash) { this.flash = Math.min(0.8, a); this.flashColor = col; } }
+  doFlash(a, col = '255,255,255') {
+    if (this.reduceFlash) a = Math.min(0.12, a * 0.3);
+    if (a > this.flash) { this.flash = Math.min(0.8, a); this.flashColor = col; }
+  }
 
   // ───── 描画 ─────
   frame(dt) {
+    const t0 = performance.now();
+    this.frameInner(dt);
+    this.measureLoad(performance.now() - t0);
+  }
+  frameInner(dt) {
     this.time += dt;
     const c = this.ctx, W = this.W, H = this.H;
     const r = this.g.run;
@@ -506,6 +518,7 @@ export class Renderer {
       c.globalAlpha = 1;
       if (this.nebFade >= 1) this.nebPrev = null;
     } else c.drawImage(this.neb, 0, 0, W, H);
+    this.drawDeep(dt);
     c.translate(sx, sy);
     this.drawStars(dt, rush);
     // ラッシュの縁取り
@@ -513,14 +526,15 @@ export class Renderer {
     if (r && r.blessT > 0) this.drawBless(dt);
     // 敵
     if (this.vis && !this.vis.dead) {
-      this.drawBossFx(false); this.drawFormation(false);
+      this.drawEnemyDecor(false); this.drawBossFx(false); this.drawFormation(false);
       this.drawEnemy(dt);
-      this.drawBossFx(true); this.drawFormation(true);
+      this.drawEnemyDecor(true); this.drawBossFx(true); this.drawFormation(true);
     }
     // 流れ星
     this.drawShootingStar(dt);
     // 核と衛星
     this.drawCore(dt);
+    this.drawAsHalo(dt);
     // ビーム・雷
     c.globalCompositeOperation = 'lighter';
     this.drawBeams(dt);
@@ -528,6 +542,7 @@ export class Renderer {
     // パーティクル
     this.drawParts(dt);
     c.globalCompositeOperation = 'source-over';
+    this.drawTint(dt);
     this.drawNums(dt);
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     // ビネット・フラッシュ
@@ -651,7 +666,8 @@ export class Renderer {
       c.drawImage(v.set.ice, -half, -half, half * 2, half * 2);
       c.globalAlpha = 1;
     }
-    // 目
+    // ひび・目
+    this.drawCracks(v);
     this.drawEyes(v, dt);
     // 被弾フラッシュ
     if (v.flash > 0.02) {
@@ -850,6 +866,7 @@ export class Renderer {
           this.drawGlow(p.x, p.y, 16, p.col, 0.95);
           break;
         }
+        default: this.drawPartX(p, k);
       }
       ps[w++] = p;
     }
@@ -919,3 +936,8 @@ export function hslToRgb(h, s, l) {
 
 // 衛星の編成・特殊ボス・必殺技・装備の描画 (render-v3.js)
 Object.assign(Renderer.prototype, RenderV3);
+// v3.1 の演出 (render-fx.js): 元の処理を残して上書きする
+Renderer.prototype._onKillBase = Renderer.prototype.onKill;
+Renderer.prototype._onSpawnBase = Renderer.prototype.onSpawn;
+Renderer.prototype._dmgBase = Renderer.prototype.damageNumber;
+Object.assign(Renderer.prototype, RenderFX);

@@ -51,6 +51,10 @@ const NEW = [
     (lv) => `ラッシュ時間+${lv}秒、ラッシュ中の会心率+${5 * lv}%`, (S, lv) => { S.rushDur += lv; S.rushCrit += 0.05 * lv; }, { req: 80 }),
   nd('a_final', 0, 6, 0, 'final', '星砕きの一撃', 'crown', 1, 1e7, 1, ['a_double', 'a_rushfin'],
     () => 'タップダメージ×100。コンボ100以上の間、全ダメージ×3', (S) => { S.lgTap += 2; S.comboHigh += 2; }, { req: 120 }),
+  nd('a_strike', 0, 3, 0, 'branch', '光撃回路', 'laser', 10, 60, 1.6, ['m_power'],
+    (lv) => `自動光撃の回数+${10 * lv}%・ダメージ${M(lg(1.3) * lv)}`, (S, lv) => { S.asRateMul *= 1 + 0.1 * lv; S.asLg += lg(1.3) * lv; }),
+  nd('a_auto2', 0, 5, 0, 'special', '自律光輪', 'auto', 5, 2e4, 2, ['a_upper'],
+    (lv) => `自動光撃のダメージ${M(lg(5) * lv)}・自動光撃の会心率+${4 * lv}%`, (S, lv) => { S.asLg += lg(5) * lv; S.asCrit += 0.04 * lv; }, { req: 80 }),
   // ── 衛星 ──
   nd('s_speed', 1, 2, -1, 'branch', '軌道加速', 'wind', 10, 40, 1.6, ['m_auto'],
     (lv) => `衛星の攻撃速度+${6 * lv}%(編成した衛星にも有効)`, (S, lv) => { S.satSpd += 0.06 * lv; }),

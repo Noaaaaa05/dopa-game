@@ -4,7 +4,7 @@ import { fmtMulLog } from './util.js';
 const lg = Math.log10;
 const M = (l) => '×' + fmtMulLog(l);
 const kadd = (S, kinds, v) => { for (const k of kinds) S.kindLg[k] = (S.kindLg[k] || 0) + v; };
-const TAPK = ['tap', 'autotap', 'double'], FIREK = ['burn', 'flare'], ICEK = ['shatter'], THK = ['thunder', 'chain'], SATK = ['auto', 'sat'];
+const TAPK = ['tap', 'autotap', 'double', 'chase'], FIREK = ['burn', 'flare'], ICEK = ['shatter'], THK = ['thunder', 'chain'], SATK = ['auto', 'sat'];
 
 // ───────────── 宙域 ─────────────
 // x, y: 星域図上の位置 / goal: 踏破深度 / hp: 敵HPの追加 (log10) / req: 解放条件 (from: いずれかを踏破済み)

@@ -2,7 +2,7 @@
 // 大きな量 (光子・HP・ダメージ・コスト・星核・階層ポイント) はすべて巨大数 N (log10 表現) で扱う。
 import { N, ZERO, ONE } from './big.js';
 import {
-  baseStats, CARDS, CARD_MAP, SYNERGY, UPGRADES, UPGRADE_MAP, META, META_MAP,
+  baseStats, CARDS, CARD_MAP, SYNERGY, UPGRADES, UPGRADE_MAP, META, META_MAP, asBaseRate, AS_UNLOCK,
   CORES, CORE_MAP, ROUTES, ROUTE_MAP, RARITY, ACHIEVEMENTS, zoneOf, TAG_ORDER,
   FUSIONS, EVO_PERK, SETS,
 } from './data.js';
@@ -105,6 +105,7 @@ export class Game {
     this.autoRestart = false;
     this.activeSets = [];
     this.form = []; this.gearSets = []; this.combos = []; this.satSup = 0;
+    this.asOn = true; // 自動光撃の ON/OFF (設定から反映)
   }
 
   on(ev, fn) { (this.handlers[ev] ||= []).push(fn); }
@@ -220,6 +221,7 @@ export class Game {
 
   loadRun(run) {
     ensureRunV3(run, this.meta);
+    for (const u of UPGRADES) if (typeof run.up[u.id] !== 'number' || !(run.up[u.id] >= 0)) run.up[u.id] = u.start;
     this.run = run;
     this.Pvoid = null;
     this.recalc();
@@ -244,14 +246,18 @@ export class Game {
     S.timeGrow += P.timeGrow; S.timeCap += P.timeCap; S.need += P.need;
     S.stepTap += P.stepTap; S.stepAuto += P.stepAuto; S.growthCut += P.growthCut;
     S.evoBoost *= P.evoBoost; S.fusionMul *= P.fusionMul; S.setMul *= P.setMul; S.setNeed = Math.min(S.setNeed, P.setNeed);
+    S.asRateMul *= 1 + (P.asSpd || 0); S.asLg += P.asLg || 0; S.asTier += P.asTier || 0;
     if (!r) { this.S = S; return S; }
     const core = CORE_MAP[r.core];
     if (core.tapMul) S.tapMul *= core.tapMul;
     if (core.coreMul) S.coreMul *= core.coreMul;
-    // 強化
-    S.critChance += 0.01 * r.up.crit; S.critDmg += 0.1 * r.up.crit;
-    S.comboCap += 2 * r.up.combo;
-    S.goldAdd += 0.15 * r.up.gain;
+    // 通常強化 (効果と節目のボーナス)
+    for (const u of UPGRADES) {
+      const L = r.up[u.id] || 0;
+      if (L <= 0) continue;
+      if (u.apply) u.apply(S, L);
+      if (u.miles) for (const [lv, , fn] of u.miles) if (L >= lv) fn(S);
+    }
     // 星紋
     const counts = {};
     let evoTotal = 0, myth = 0;
@@ -351,7 +357,26 @@ export class Game {
   }
 
   // ───────── 数値計算 (log10) ─────────
-  totalUpLevels() { const u = this.run.up; return u.tap + u.auto + u.crit + u.combo + u.gain; }
+  totalUpLevels() { const u = this.run.up; let n = 0; for (const k in u) n += u[k] || 0; return n; }
+  /** その強化が解放済みか (最高深度・機能の解放) */
+  upVisible(id) {
+    const u = UPGRADE_MAP[id], m = this.meta;
+    if (!u) return false;
+    if (u.need && m.best < u.need && !(this.run && this.run.up[id] > 0)) return false;
+    if (u.sys && !sysOn(m, u.sys)) return false;
+    return true;
+  }
+  // ───────── 自動光撃 ─────────
+  asUnlocked() { return this.meta.best >= AS_UNLOCK || (this.S.autoTap || 0) > 0; }
+  /** 自動光撃の毎秒の回数 (OFF・試練などで 0) */
+  asRate() {
+    const r = this.run, S = this.S;
+    if (!r || !this.asOn || S.noTap || !this.asUnlocked()) return 0;
+    const base = (this.meta.best >= AS_UNLOCK ? asBaseRate(r.up.asSpd || 0) : 0) + (S.autoTap || 0);
+    return Math.min(400, base * S.asRateMul * (r.rushT > 0 ? 1.5 : 1));
+  }
+  /** 自動光撃の1回あたりのダメージ (log10、会心・コンボを除く) */
+  asHitLog() { return this.tapLog() + this.S.asLg; }
   distinctCards() { let n = 0; for (const id in this.run.cards) if (this.run.cards[id] > 0) n++; return n; }
   /** 全体倍率 (log10)。ラン中の状態で変化する要素を含む */
   globalLog() {
@@ -377,6 +402,7 @@ export class Game {
     if (r.enemy && r.enemy.sp && S.spBossDmg > 1) m += LOG(S.spBossDmg);
     if (S.openMul && r.stats.time < 90) m += S.openMul;
     if (r.weakT > 0) m += LOG(r.weakMul);
+    if (r.wpOn > 0) m += LOG(S.wpMul);
     if (r.genT > 0) m += LOG(r.genMul);
     return m;
   }
@@ -419,12 +445,19 @@ export class Game {
     if (S.critNo) return 0;
     return S.critChance + (r.rushT > 0 ? S.rushCrit : 0) + r.starRead + (r.lives === 1 ? S.lowLifeCrit : 0) + (r.eclT > 0 ? 0.3 : 0);
   }
-  rollTier(chance) {
+  /** 会心段階を決める。bonus: 会心したときに加える段階 (自動光撃・追撃など) */
+  rollTier(chance, bonus = 0) {
+    const S = this.S;
     let t = Math.floor(chance);
     if (this.rand() < chance - t) t++;
     if (this.run && this.run.focusT > 0) t = Math.max(1, t) + 2;
-    if (t > 0) { t += this.S.critTierBonus; if (t < this.S.critMinTier) t = this.S.critMinTier; }
-    return Math.min(t, this.S.tierCap);
+    if (t > 0) {
+      t += S.critTierBonus + bonus;
+      if (t < S.critMinTier) t = S.critMinTier;
+      // 上位会心: 一定確率でさらに1段階 (連続することもある)
+      if (S.tierUp > 0) for (let i = 0; i < 3 && t < S.tierCap && this.rand() < S.tierUp; i++) t++;
+    }
+    return Math.min(t, S.tierCap);
   }
   critLog(t) { return t <= 0 ? 0 : (this.S.critLg + (this.run && this.run.eclT > 0 ? LOG(this.run.eclMul) : 0)) * t; }
   burnLog() {
@@ -487,8 +520,9 @@ export class Game {
     r.photons = r.photons.sub(cost);
     r.up[id] += n;
     this.recalc();
-    const milestone = u.step && Math.floor(r.up[id] / u.step) > Math.floor(before / u.step);
-    this.emit('upgrade', { id, lv: r.up[id], n, milestone, auto: !!budget });
+    const milestone = !!u.step && Math.floor(r.up[id] / u.step) > Math.floor(before / u.step);
+    const miles = (u.miles || []).filter((x) => before < x[0] && r.up[id] >= x[0]).map((x) => x[1]);
+    this.emit('upgrade', { id, lv: r.up[id], n, milestone, miles, auto: !!budget });
     return n;
   }
   /** 自動強化: 安いものから順に購入 (主力2種を優先) */
@@ -498,12 +532,11 @@ export class Game {
     let bought = 0;
     for (let guard = 0; guard < 24; guard++) {
       let best = null, bestC = Infinity;
-      for (const id of ['tap', 'auto', 'crit', 'combo', 'gain']) {
-        if (r.up[id] >= UPGRADE_MAP[id].max) continue;
-        if (id === 'auto' && this.S.autoZero) continue;
-        let c = this.upCostLog(id);
-        if (id === 'crit' || id === 'combo' || id === 'gain') c += LOG(2.2);
-        if (id === 'auto') c += LOG(1.3);
+      for (const u of UPGRADES) {
+        const id = u.id;
+        if (r.up[id] >= u.max || !this.upVisible(id)) continue;
+        if (this.autoSkip(id)) continue;
+        const c = this.upCostLog(id) + LOG(u.aw || 2);
         if (c < bestC) { bestC = c; best = id; }
       }
       if (!best) break;
@@ -516,6 +549,16 @@ export class Game {
       bought += n;
     }
     return bought;
+  }
+
+  /** 自動購入で買わない強化 (今のランで効果が無いもの) */
+  autoSkip(id) {
+    const S = this.S;
+    if (id === 'auto') return S.autoZero;
+    if (id === 'asPow' || id === 'asSpd') return !this.asOn || S.noTap || !this.asUnlocked();
+    if (id === 'satSpd') return S.autoZero;
+    if (id === 'artPow' || id === 'artCd') return !(this.equippedArts && this.equippedArts().length);
+    return false;
   }
 
   // ───────── 敵 ─────────
@@ -569,6 +612,10 @@ export class Game {
     const kl = this.S.kindLg[kind];
     if (kl) amountLog += kl;
     if (e.ab) { const a2 = this.abMod(e, amountLog, kind, tier); if (a2 === null || !(a2 > -Infinity)) return; amountLog = a2; }
+    // 処刑: 残りHPが少ない敵への追加ダメージ
+    const S = this.S;
+    const low = S.exec > 0 && e.hp.l - e.maxHp.l < LOG(S.exec);
+    if (low && S.execMul > 1) amountLog += LOG(S.execMul);
     const amount = N.fromLog(amountLog);
     if (e.sp && amountLog >= e.maxHp.l + 3 && e.hp.l >= e.maxHp.l - 1e-9 && !this.meta.dex.hid['g:w_cut'] && this.hid('g:w_cut')) this.hiddenGear('w_cut');
     r.stats.dmg = r.stats.dmg.add(amount);
@@ -578,7 +625,14 @@ export class Game {
     }
     this.emit('hit', { amount, kind, tier, type: e.type });
     const killed = amount.gte(e.hp);
-    const left = killed ? ZERO : e.hp.sub(amount);
+    let left = killed ? ZERO : e.hp.sub(amount);
+    // 処刑: 通常の敵 (と強敵) は残りHPが一定以下になった瞬間に倒れる
+    if (!killed && !left.zero && S.exec > 0 && left.l - e.maxHp.l < LOG(S.exec) && !e.sp && !e.ev
+      && (e.type === 'normal' || e.type === 'golden' || (e.type === 'elite' && S.execElite))) {
+      left = ZERO;
+      r.stats.execs = (r.stats.execs || 0) + 1;
+      this.emit('execute', { type: e.type });
+    }
     // 残りHPが桁の丸めで 0 になった時 (ダメージがHPとほぼ同じ) も撃破として扱う。でないと HP 0 のまま倒せなくなる
     if (killed || left.zero) {
       if (e.ab && this.formChange(e)) return;
@@ -676,6 +730,8 @@ export class Game {
       const before = m.best;
       m.best = r.depth;
       for (const c of CORES) if (c.req > before && c.req <= r.depth) this.emit('coreUnlock', c);
+      const ups = UPGRADES.filter((u) => u.need && u.need > before && u.need <= r.depth);
+      if (ups.length) this.emit('upUnlock', { ids: ups.map((u) => u.id), as: AS_UNLOCK > before && AS_UNLOCK <= r.depth });
       for (let k = 1; k <= 5; k++) if (LAYERS[k].T > before && LAYERS[k].T <= r.depth) this.emit('layerReady', k);
     }
     this.onAdvanceV3();
@@ -727,38 +783,100 @@ export class Game {
     return r && r.enemy && r.queue.length === 0 && r.warnT <= 0;
   }
 
-  tap(auto = false) {
-    const r = this.run;
-    if (!this.canAct() || this.S.noTap) return null;
-    const S = this.S;
-    r.stats.taps++; if (!auto) { this.meta.life.taps++; r.lastTapT = r.stats.time; }
-    // コンボ
-    r.combo = r.comboT > 0 ? r.combo + 1 : 1;
-    r.comboT = S.comboWindow;
+  /** コンボを n 増やす (自動光撃は 0.5 回分ずつ) */
+  addCombo(n) {
+    const r = this.run, S = this.S;
+    if (r.comboT <= 0) { r.combo = 0; r.comboAcc = 0; }
+    r.comboAcc = (r.comboAcc || 0) + n;
+    const add = Math.floor(r.comboAcc);
+    r.comboAcc -= add;
+    const before = r.combo;
+    r.combo += add;
+    if (r.combo === 0 && n >= 1) r.combo = 1;
+    r.comboT = Math.max(r.comboT, S.comboWindow);
     if (r.combo > r.stats.maxCombo) {
       r.stats.maxCombo = r.combo;
       if (r.combo > this.meta.life.maxCombo) this.meta.life.maxCombo = r.combo;
     }
-    if (COMBO_MILESTONES.includes(r.combo)) this.emit('comboMilestone', r.combo);
-    if (r.combo === 2000 && this.hid('g:e_hidden')) this.hiddenGear('e_hidden');
+    for (const c of COMBO_MILESTONES) if (before < c && r.combo >= c) { this.emit('comboMilestone', c); break; }
+    if (before < 2000 && r.combo >= 2000 && this.hid('g:e_hidden')) this.hiddenGear('e_hidden');
+  }
+  /** タップ (auto=true: 自動光撃の1回) */
+  tap(auto = false) {
+    const r = this.run;
+    if (!this.canAct() || this.S.noTap) return null;
+    const S = this.S;
+    r.stats.taps++;
+    if (!auto) { this.meta.life.taps++; r.lastTapT = r.stats.time; } else r.stats.asHits = (r.stats.asHits || 0) + 1;
+    // コンボ (自動光撃は半分ずつ)
+    if (!auto) { this.addCombo(1); r.comboT = S.comboWindow; }
+    else this.addCombo(S.asComboK);
     // オーバークロック
-    if (S.overclock > 0) { r.oc = Math.min(S.overclock, r.oc + 0.03); r.ocT = 2; }
-    this.addRush(0.8);
-    const base = this.tapLog() + LOG(this.comboMul()) + this.enemyAmpLog();
+    if (S.overclock > 0) { r.oc = Math.min(S.overclock, r.oc + (auto ? 0.01 : 0.03)); r.ocT = 2; }
+    this.addRush(auto ? 0.15 : 0.8);
+    const base = this.tapLog() + LOG(this.comboMul()) + this.enemyAmpLog() + (auto ? S.asLg : 0);
+    const chance = this.critChanceNow() + (auto ? S.asCrit : 0);
+    const bonus = auto ? S.asTier : 0;
     const hits = 1 + (this.rand() < S.doubleHit ? 1 : 0) + (S.doubleHit > 1 && this.rand() < S.doubleHit - 1 ? 1 : 0) + (r.mirrorT > 0 ? 1 : 0);
     let maxTier = 0;
     for (let i = 0; i < hits; i++) {
       if (!this.run || !r.enemy || r.queue.length) break;
-      const tier = this.rollTier(this.critChanceNow());
+      const tier = this.rollTier(chance, bonus);
       if (tier > maxTier) maxTier = tier;
       this.onCrit(tier);
       this.deal(base + this.critLog(tier), i === 0 ? (auto ? 'autotap' : 'tap') : 'double', tier);
     }
     if (!this.run) return maxTier;
+    // 追撃 (連鎖することもある)
+    if (S.chase > 0 && (!auto || S.asChase)) this.chaseHits(base, chance, bonus);
+    if (!this.run) return maxTier;
     if (S.starRead) r.starRead = maxTier > 0 ? 0 : r.starRead + S.starRead;
     if (!r.enemy || r.queue.length) return maxTier;
-    this.elemOnHit(1);
+    this.elemOnHit(auto ? 0.5 : 1);
     return maxTier;
+  }
+  chaseHits(base, chance, bonus) {
+    const r = this.run, S = this.S;
+    let p = Math.min(0.95, S.chase), k = 0;
+    while (k <= S.chaseChain && this.rand() < p) {
+      if (!this.run || !r.enemy || r.queue.length || r.enemy.hp.zero) break;
+      const t = this.rollTier(chance, bonus + S.chaseTier);
+      this.onCrit(t);
+      this.deal(base + LOG(S.chaseMul) + this.critLog(t), 'chase', t);
+      k++; p *= 0.6;
+    }
+    if (k > 0 && this.run) { r.stats.chases = (r.stats.chases || 0) + k; this.emit('chase', { n: k }); }
+  }
+  /** 自動光撃をまとめて処理する (毎秒の回数が多いとき)。n 回分のダメージを1回で与える */
+  strikeVolley(n) {
+    const r = this.run, S = this.S;
+    if (!this.canAct() || S.noTap || n <= 0) return;
+    r.stats.taps += n; r.stats.asHits = (r.stats.asHits || 0) + n;
+    this.addCombo(n * S.asComboK);
+    if (S.overclock > 0) { r.oc = Math.min(S.overclock, r.oc + 0.01 * n); r.ocT = 2; }
+    this.addRush(0.15 * n);
+    const base = this.tapLog() + LOG(this.comboMul()) + this.enemyAmpLog() + S.asLg;
+    const chance = this.critChanceNow() + S.asCrit;
+    // 会心は最大8回分を抽選し、その平均を n 回分に当てはめる
+    const m = Math.min(n, 8);
+    let lse = -Infinity, maxTier = 0, tierSum = 0;
+    for (let i = 0; i < m; i++) {
+      const t = this.rollTier(chance, S.asTier);
+      if (t > maxTier) maxTier = t;
+      tierSum += t;
+      if (t > 0) this.onCrit(t);
+      lse = lsum(lse, this.critLog(t));
+    }
+    if (S.alchemy && n > m && tierSum > 0) this.addGold(this.killReward('normal').mul(S.alchemy * tierSum * (n - m) / m), 'alchemy');
+    if (n > m) r.stats.crits += Math.round((tierSum > 0 ? 1 : 0) * (n - m) * chance);
+    // 多重攻撃と追撃の期待値
+    let mult = 1 + (r.mirrorT > 0 ? 1 : 0) + Math.min(2, S.doubleHit);
+    if (S.asChase && S.chase > 0) { let p = Math.min(0.95, S.chase), e = 0; for (let k = 0; k <= S.chaseChain; k++) { e += p; p *= Math.min(0.95, S.chase) * 0.6; } mult += e * S.chaseMul; }
+    const dmg = base + LOG(n) + LOG(mult) + lse - LOG(m);
+    this.emit('volley', { n, tier: maxTier });
+    this.deal(dmg, 'autotap', maxTier);
+    if (!this.run || !r.enemy || r.queue.length) return;
+    this.elemOnHit(Math.min(4, 0.5 * n));
   }
   /** 攻撃に付随する属性効果 (焔・氷・雷) */
   elemOnHit(scale) {
@@ -871,16 +989,26 @@ export class Game {
         if (add > 0) { r.factoryGot = (r.factoryGot || 0) + add; r.up.auto += add; this.recalc(); this.emit('factory', add); }
       }
     }
-    // オートタップ
-    if (S.autoTap > 0) {
-      r.autoTapT += dt * S.autoTap;
-      let guard = 0;
-      while (r.autoTapT >= 1 && guard++ < 40) {
-        r.autoTapT -= 1;
-        if (!this.run || r.queue.length) return;
-        this.tap(true);
+    // 自動光撃: 少ないときは1回ずつ、多いときは 0.1 秒ごとにまとめて処理する (描画とイベントの数を抑える)
+    const asR = this.asRate();
+    if (asR > 0) {
+      r.autoTapT = Math.min(r.autoTapT + dt * asR, asR * 0.5 + 2);
+      const n = Math.floor(r.autoTapT);
+      if (asR <= 12) {
+        for (let i = 0; i < n; i++) { if (!this.run || r.queue.length) return; r.autoTapT -= 1; this.tap(true); }
+      } else if (n >= asR * 0.1) {
+        r.autoTapT -= n;
+        this.strikeVolley(n);
       }
       if (!this.run) return;
+    }
+    // 弱点看破: 一定間隔で弱点をさらす
+    if (S.wpMul > 1 && r.enemy) {
+      if (r.wpOn > 0) r.wpOn = Math.max(0, r.wpOn - dt);
+      else {
+        r.wpCd = (r.wpCd || S.wpEvery) - dt;
+        if (r.wpCd <= 0) { r.wpCd = S.wpEvery; r.wpOn = S.wpDur; this.emit('weakpt', { dur: S.wpDur }); }
+      }
     }
     // 衛星
     r.autoT += dt;
@@ -983,11 +1111,26 @@ export class Game {
     this.spawnEnemy(ZERO);
   }
   /** ボスに勝てそうか (自動再挑戦の判断) */
+  /** 敵の危険度 1〜5 (今の火力で制限時間内に倒しきれるかの目安) */
+  dangerOf(e) {
+    const r = this.run, S = this.S;
+    if (!r || !e || !e.maxHp) return 1;
+    let dps = lsum(this.autoLog(), S.noTap ? -Infinity : this.tapLog() + LOG(4 * this.comboMul()));
+    const asR = this.asRate();
+    if (asR > 0) dps = lsum(dps, this.asHitLog() + LOG(asR * this.comboMul()));
+    dps += Math.min(this.critChanceNow(), S.tierCap) * S.critLg * 0.7;
+    const time = r.bossMax > 0 && r.bossMax < Infinity ? r.bossMax : 60;
+    const m = dps + LOG(time * 0.6) - e.maxHp.l;
+    if (!(m === m)) return 3;
+    return m > 1.5 ? 1 : m > 0.6 ? 2 : m > 0 ? 3 : m > -0.8 ? 4 : 5;
+  }
   bossWinnable() {
     const r = this.run, S = this.S;
     const d = r.depth + 1;
     const bossHp = enemyHpLog(d) + S.hpLgAdd + this.depthHp(d) + LOG(BAL.bossHp) + S.bossHpLg + (r.chal === 'ch_heavy' ? 3 * d / 100 : 0);
-    const dps = lsum(this.autoLog(), S.noTap ? -Infinity : this.tapLog() + LOG(4 * this.comboMul()));
+    let dps = lsum(this.autoLog(), S.noTap ? -Infinity : this.tapLog() + LOG(4 * this.comboMul()));
+    const asR = this.asRate();
+    if (asR > 0) dps = lsum(dps, this.asHitLog() + LOG(asR * this.comboMul()));
     const avgCrit = Math.min(this.critChanceNow(), S.tierCap) * S.critLg * 0.7;
     const time = r.bossMax && r.bossMax < Infinity ? S.bossTime : 60;
     return dps + avgCrit + LOG(time * 0.6) >= bossHp;
@@ -1517,7 +1660,10 @@ export class Game {
     const r = this.run;
     if (r && o.run !== false && !r.queue.length) {
       const hp = enemyHpLog(r.depth) + this.S.hpLgAdd + this.depthHp(r.depth);
-      const dps = this.autoRawLog() + this.S.gStatic;
+      let dps = this.autoRawLog() + this.S.gStatic;
+      // 自動光撃も放置中の撃破に数える (会心・コンボは含めない控えめな計算)
+      const asR = this.asRate();
+      if (asR > 0) dps = lsum(dps, this.tapRawLog() + this.S.asLg + this.S.gStatic + LOG(asR));
       if (dps > -Infinity) {
         const ktLog = Math.max(LOG(0.5), hp - dps);
         const killsLog = LOG(t) - ktLog + LOG(0.5 * (1 + P.offEff));

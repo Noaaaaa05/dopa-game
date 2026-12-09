@@ -77,6 +77,10 @@ export function baseStats() {
     triumph: 0, openMul: 0, critNo: false,
     lgCritAdd: 0, lgElemAdd: 0, tagAdd: {}, kindLg: {}, bossAb: {}, hpLgAdd2: 0, satMax: 8, mirrorSats: false,
     noGolden: false, judgement: false, runLimit: 0, deepHp: 0, allMats: false, oneLife: false, noTap: false, areaCut: 0,
+    // ── v3.1 (通常強化の拡張・自動光撃) ──
+    asRateMul: 1, asLg: 0, asTier: 0, asCrit: 0, asChase: false, asComboK: 0.5,
+    chase: 0, chaseMul: 0.5, chaseChain: 0, chaseTier: 0, tierUp: 0,
+    exec: 0, execMul: 1, execElite: false, pierce: 0, weakBonus: 0, wpDur: 0, wpMul: 1, wpEvery: 8,
   };
 }
 
@@ -382,7 +386,7 @@ export const CARDS = [
     desc: (lv) => `衛星DPS+${60 * lv}%。強化コスト-${Math.round((1 - 0.97 ** lv) * 100)}%。`,
     apply: (S, lv) => { S.autoAdd += 0.6 * lv; S.costMul *= 0.97 ** lv; } },
   { id: 'ki_autotap', name: 'オートタッパー', tag: 'machine', r: 'R', max: 3,
-    desc: (lv) => `毎秒${2 * lv}回、自動でタップする。`,
+    desc: (lv) => `自動光撃+毎秒${2 * lv}回(自動光撃が未解放でも使える)。`,
     apply: (S, lv) => { S.autoTap += 2 * lv; } },
   { id: 'ki_drone', name: '攻撃ドローン', tag: 'machine', r: 'S', max: 1,
     desc: () => `衛星DPS×3。衛星の攻撃が燃焼・凍気を付与する(各効果の星紋が必要)。`,
@@ -484,7 +488,29 @@ export const CARDS = [
     apply: (S) => { S.lgAll += 20; S.synBonus += 1; } },
   { id: 'hk_rinne', name: '輪廻の星', tag: 'light', r: 'L', max: 1,
     desc: () => `このラン中に転生すると転生ポイント×3。全ダメージ×1.5。`,
-    apply: (S) => { S.ptRun[1] += Math.log10(3); S.allMul *= 1.5; } },  // ═════════════ 隠し星紋 (特定条件を満たしたランでのみ出現) ═════════════
+    apply: (S) => { S.ptRun[1] += Math.log10(3); S.allMul *= 1.5; } },
+  // ── v3.1: 自動光撃・追撃・多重攻撃・処刑・弱点看破 ──
+  { id: 'ki_kouki', name: '光撃機関', tag: 'machine', r: 'R', max: 3, v31: true,
+    desc: (lv) => `自動光撃の回数+${25 * lv}%。自動光撃のダメージ×${1 + lv}。`,
+    apply: (S, lv) => { S.asRateMul *= 1 + 0.25 * lv; S.asLg += Math.log10(1 + lv); } },
+  { id: 'hk_jiko', name: '自律する光', tag: 'light', r: 'E', max: 3, v31: true,
+    desc: (lv) => `自動光撃の会心率+${10 * lv}%。Lv3で自動光撃の会心段階+1。`,
+    apply: (S, lv) => { S.asCrit += 0.1 * lv; if (lv >= 3) S.asTier += 1; } },
+  { id: 'ho_oiboshi', name: '追い星', tag: 'star', r: 'R', max: 3, v31: true,
+    desc: (lv) => `攻撃のあとに追撃が起こる確率+${8 * lv}%、追撃の威力+${30 * lv}%。`,
+    apply: (S, lv) => { S.chase += 0.08 * lv; S.chaseMul += 0.3 * lv; } },
+  { id: 're_rensa', name: '連鎖する光', tag: 'combo', r: 'E', max: 1, v31: true,
+    desc: () => `追撃が最大2回まで連鎖する。自動光撃でも追撃が起こる(追撃率が10%未満なら10%に)。`,
+    apply: (S) => { S.chaseChain += 2; S.asChase = true; if (S.chase < 0.1) S.chase = 0.1; } },
+  { id: 'ho_tajuu', name: '多重星', tag: 'star', r: 'S', max: 3, v31: true,
+    desc: (lv) => `多重攻撃(1回の攻撃がもう一度当たる確率)+${15 * lv}%。`,
+    apply: (S, lv) => { S.doubleHit += 0.15 * lv; } },
+  { id: 'ko_danzai', name: '断罪', tag: 'void', r: 'E', max: 3, v31: true,
+    desc: (lv) => `残りHP${4 * lv}%以下の通常の敵を即座に倒す(処刑)。残りHPが少ないボスへのダメージ×${1 + 2 * lv}。代償: ボスの制限時間-${2 * lv}秒。`,
+    apply: (S, lv) => { S.exec = Math.max(S.exec, 0.04 * lv); S.execMul *= 1 + 2 * lv; S.bossTime -= 2 * lv; } },
+  { id: 'hk_kanpa', name: '看破の瞳', tag: 'light', r: 'S', max: 3, v31: true,
+    desc: (lv) => `敵が8秒ごとに弱点をさらし、${(1.5 + 0.5 * lv).toFixed(1)}秒間 全ダメージ×${2 + lv}。`,
+    apply: (S, lv) => { S.wpDur = Math.max(S.wpDur, 1.5 + 0.5 * lv); S.wpMul *= 2 + lv; } },  // ═════════════ 隠し星紋 (特定条件を満たしたランでのみ出現) ═════════════
   { id: 'h_kuroneko', name: '黒猫の気まぐれ', tag: 'void', r: 'E', max: 1, hidden: true,
     hint: 'ボス戦に2回敗れたランで、気まぐれに姿を現す', cond: (g) => g.run.stats.bossFails >= 2,
     desc: () => `運+60%(上位の星紋が出やすい)。黄金の虚晶の出現率+6%。ライフ+1。`,
@@ -646,18 +672,144 @@ export const SYNERGY = {
 };
 
 // ───────────────────────────── ラン内強化 (光子) ─────────────────────────────
-export const UPGRADES = [
-  { id: 'tap', name: '光撃', icon: 'tap', desc: 'タップダメージ', start: 1,
-    cost0: 5, growth: 1.16, max: Infinity, step: 10, stepMul: 2 },
-  { id: 'auto', name: '衛星', icon: 'orbit', desc: '毎秒の自動ダメージ', start: 0,
-    cost0: 40, growth: 1.165, max: Infinity, step: 10, stepMul: 2 },
-  { id: 'crit', name: '集光', icon: 'crit', desc: '会心率+1% / 会心倍率+0.1', start: 0,
-    cost0: 150, growth: 1.85, max: 30 },
-  { id: 'combo', name: '共鳴', icon: 'combo', desc: 'コンボ上限+2', start: 0,
-    cost0: 250, growth: 1.85, max: 30 },
-  { id: 'gain', name: '収光', icon: 'gain', desc: '光子獲得+15%', start: 0,
-    cost0: 400, growth: 1.95, max: 50 },
+// cat: atk 攻撃 / crit 会心・コンボ / spd 速度 / sp 特殊 / eco 報酬
+// need: 解放に必要な最高深度 / sys: 解放に必要な機能 / miles: 節目のボーナス [Lv, 説明, 効果] (限界突破)
+// 費用は「解放した深度で敵1体の光子の約10倍」から始まり、「target の深度で最大Lv」に届く伸び方にしている。
+export const UP_CATS = [
+  { id: 'all', name: 'すべて', icon: 'sparkle', color: '#cfe0ff' },
+  { id: 'atk', name: '攻撃', icon: 'sword', color: '#ff8a5c' },
+  { id: 'crit', name: '会心', icon: 'crit', color: '#ffe14d' },
+  { id: 'spd', name: '速度', icon: 'wind', color: '#6dffb0' },
+  { id: 'sp', name: '特殊', icon: 'sparkle', color: '#c58bff' },
+  { id: 'eco', name: '報酬', icon: 'gain', color: '#7cc8ff' },
 ];
+export const UP_CAT_MAP = Object.fromEntries(UP_CATS.map((c) => [c.id, c]));
+/** 深度 d の通常の敵1体の光子 (log10)。game.js の BAL と同じ式 */
+const goldLogAt = (d) => { const x = d - 1; return Math.log10(0.7) + 0.915 * (0.2 * x + 0.0002 * x * x); };
+/** 解放深度 need で買い始め、target の深度で max に届く費用 */
+function upCost(need, target, max, pre = 1) {
+  const c0 = goldLogAt(Math.max(1, need)) + pre;
+  const g = Math.max(0.03, (goldLogAt(target) - goldLogAt(Math.max(1, need))) / max);
+  return { cost0: 10 ** c0, growth: 10 ** g };
+}
+const pc = (x) => `${Math.round(x * 100)}%`;
+const f1 = (x) => (Math.round(x * 10) / 10).toString();
+const LGU = Math.log10;
+export const UPGRADES = [
+  // ── 攻撃 ──
+  { id: 'tap', cat: 'atk', name: '光撃', icon: 'tap', desc: 'タップと自動光撃の基礎ダメージ', start: 1,
+    cost0: 5, growth: 1.16, max: Infinity, step: 10, stepMul: 2, aw: 1,
+    miles: [[100, '多重攻撃+15%', (S) => { S.doubleHit += 0.15; }], [300, '追撃率+10%', (S) => { S.chase += 0.1; }],
+      [1000, '会心段階の上限+1', (S) => { S.tierCap += 1; }], [3000, 'タップダメージ×100', (S) => { S.lgTap += 2; }]] },
+  { id: 'auto', cat: 'atk', name: '衛星', icon: 'orbit', desc: '衛星の毎秒の自動ダメージ', start: 0,
+    cost0: 40, growth: 1.165, max: Infinity, step: 10, stepMul: 2, aw: 1.3,
+    miles: [[100, '衛星の攻撃速度+20%', (S) => { S.satSpd += 0.2; }], [300, '衛星の攻撃でも会心する', (S) => { S.autoCrit = true; }],
+      [1000, '衛星の攻撃が属性効果を起こす', (S) => { S.autoElem = true; }], [3000, '衛星DPS×100', (S) => { S.lgAuto += 2; }]] },
+  { id: 'asPow', cat: 'atk', name: '自動光撃・威力', icon: 'laser', desc: '自動光撃のダメージ', start: 0, need: 8, as: true,
+    ...upCost(8, 500, 100, 0.6), max: 100, aw: 1.6,
+    eff: (L) => `×${f1(10 ** (LGU(1 + 0.25 * L) + Math.floor(L / 10) * LGU(1.5)))}`,
+    apply: (S, L) => { S.asLg += LGU(1 + 0.25 * L) + Math.floor(L / 10) * LGU(1.5); },
+    miles: [[50, '自動光撃でも追撃が起こる', (S) => { S.asChase = true; }], [150, '自動光撃の会心段階+1', (S) => { S.asTier += 1; }],
+      [400, '自動光撃のコンボが1回ごとに溜まる', (S) => { S.asComboK = 1; }]] },
+  { id: 'multi', cat: 'atk', name: '多重攻撃', icon: 'combo', desc: '1回の攻撃が複数回当たる確率', start: 0, need: 20,
+    ...upCost(20, 300, 60), max: 60, aw: 2.4,
+    eff: (L) => `+${pc(0.02 * L)}`, apply: (S, L) => { S.doubleHit += 0.02 * L; },
+    miles: [[30, '多重攻撃+20%', (S) => { S.doubleHit += 0.2; }], [60, '追加の攻撃も会心しやすい(会心率+10%)', (S) => { S.critChance += 0.1; }]] },
+  { id: 'chase', cat: 'atk', name: '追撃', icon: 'chain', desc: '攻撃のあとに追撃が発生する確率', start: 0, need: 30,
+    ...upCost(30, 300, 40), max: 40, aw: 2.4,
+    eff: (L) => `${pc(0.015 * L)}・威力${pc(0.5 + 0.025 * L)}`, apply: (S, L) => { S.chase += 0.015 * L; S.chaseMul += 0.025 * L; },
+    miles: [[10, '追撃が連鎖する(+1回)', (S) => { S.chaseChain += 1; }], [25, '追撃の連鎖+1回', (S) => { S.chaseChain += 1; }],
+      [40, '追撃の会心段階+1', (S) => { S.chaseTier += 1; }]] },
+  { id: 'boss', cat: 'atk', name: 'ボス特攻', icon: 'sword', desc: 'ボスへのダメージ', start: 0, need: 40,
+    ...upCost(40, 400, 50), max: 50, aw: 2.2,
+    eff: (L) => `×${f1((1 + 0.3 * L) * 2 ** Math.floor(L / 10))}`,
+    apply: (S, L) => { S.bossDmgMul *= (1 + 0.3 * L) * 2 ** Math.floor(L / 10); },
+    miles: [[25, 'ボスの制限時間+3秒', (S) => { S.bossTime += 3; }], [50, 'ボスの制限時間+5秒', (S) => { S.bossTime += 5; }]] },
+  { id: 'exec', cat: 'atk', name: '処刑', icon: 'skull', desc: '残りHPが少ない敵へのとどめ', start: 0, need: 110,
+    ...upCost(110, 450, 30), max: 30, aw: 2.6,
+    eff: (L) => `HP${pc(0.03 + 0.004 * L)}以下で即撃破・ボスへ×${f1(2 + 0.1 * L)}`,
+    apply: (S, L) => { S.exec = Math.max(S.exec, 0.03 + 0.004 * L); S.execMul *= 2 + 0.1 * L; },
+    miles: [[30, '処刑の対象が強敵にも広がり、ボスへの倍率×2', (S) => { S.execMul *= 2; S.execElite = true; }]] },
+  // ── 会心・コンボ ──
+  { id: 'crit', cat: 'crit', name: '集光', icon: 'crit', desc: '会心率と会心倍率', start: 0,
+    ...upCost(3, 140, 40, 1.4), max: 40, aw: 2.2,
+    eff: (L) => `+${L}%・+${f1(0.1 * L)}`, apply: (S, L) => { S.critChance += 0.01 * L; S.critDmg += 0.1 * L; },
+    miles: [[20, '会心率+5%', (S) => { S.critChance += 0.05; }], [40, '会心倍率+1', (S) => { S.critDmg += 1; }]] },
+  { id: 'critDmg', cat: 'crit', name: '会心倍率', icon: 'star', desc: '会心1段階ごとのダメージ倍率', start: 0, need: 15,
+    ...upCost(15, 250, 50), max: 50, aw: 2.3,
+    eff: (L) => `+${f1(0.2 * L)}`, apply: (S, L) => { S.critDmg += 0.2 * L; },
+    miles: [[25, '会心倍率×1.2', (S) => { S.critDmgMul *= 1.2; }], [50, '会心倍率×1.3', (S) => { S.critDmgMul *= 1.3; }]] },
+  { id: 'tierUp', cat: 'crit', name: '上位会心', icon: 'transcend', desc: '会心が1段階上がる確率 (連続で上がることもある)', start: 0, need: 90,
+    ...upCost(90, 400, 30), max: 30, aw: 2.5,
+    eff: (L) => `${pc(0.01 * L)}`, apply: (S, L) => { S.tierUp += 0.01 * L; },
+    miles: [[15, '上位会心+5%', (S) => { S.tierUp += 0.05; }], [30, '会心段階の上限+1', (S) => { S.tierCap += 1; }]] },
+  { id: 'combo', cat: 'crit', name: '共鳴', icon: 'wave', desc: 'コンボの上限', start: 0,
+    ...upCost(5, 160, 40, 1.4), max: 40, aw: 2.2,
+    eff: (L) => `+${2 * L}`, apply: (S, L) => { S.comboCap += 2 * L; },
+    miles: [[20, 'コンボ上限+20', (S) => { S.comboCap += 20; }], [40, 'コンボ上限+40', (S) => { S.comboCap += 40; }]] },
+  { id: 'comboPow', cat: 'crit', name: 'コンボ倍率', icon: 'combo', desc: 'コンボ1あたりのダメージ', start: 0, need: 25,
+    ...upCost(25, 250, 40), max: 40, aw: 2.4,
+    eff: (L) => `+${f1(0.15 * L)}%`, apply: (S, L) => { S.comboPer += 0.0015 * L; },
+    miles: [[20, 'コンボ100以上で全ダメージ×2', (S) => { S.comboHigh += 1; }], [40, 'コンボの効果×1.5', (S) => { S.comboPer *= 1.5; }]] },
+  { id: 'comboTime', cat: 'crit', name: 'コンボ維持', icon: 'hourglass', desc: 'コンボが途切れるまでの猶予', start: 0, need: 60,
+    ...upCost(60, 200, 20), max: 20, aw: 2.6,
+    eff: (L) => `+${f1(0.08 * L)}秒`, apply: (S, L) => { S.comboWindow += 0.08 * L; },
+    miles: [[10, '途切れてもコンボが半分残る', (S) => { S.comboKeep = true; }], [20, 'コンボ上限+50', (S) => { S.comboCap += 50; }]] },
+  // ── 速度 ──
+  { id: 'asSpd', cat: 'spd', name: '自動光撃・速度', icon: 'auto', desc: '自動光撃の攻撃回数', start: 0, need: 8, as: true,
+    ...upCost(8, 700, 200, 0.4), max: 200, aw: 1.6,
+    eff: (L) => `毎秒${f1((1 + 0.06 * L) * 1.25 ** Math.floor(L / 25))}回`, apply: () => {},
+    miles: [[25, '攻撃回数×1.25 (以後25Lvごと)', () => {}], [100, '自動光撃の会心率+10%', (S) => { S.asCrit += 0.1; }], [200, '自動光撃のダメージ×10', (S) => { S.asLg += 1; }]] },
+  { id: 'satSpd', cat: 'spd', name: '衛星加速', icon: 'wind', desc: '衛星の攻撃速度', start: 0, need: 70,
+    ...upCost(70, 400, 40), max: 40, aw: 2.5,
+    eff: (L) => `+${pc(0.04 * L)}`, apply: (S, L) => { S.satSpd += 0.04 * L; },
+    miles: [[20, '衛星DPS×3', (S) => { S.lgAuto += LGU(3); }], [40, '衛星DPS×5', (S) => { S.lgAuto += LGU(5); }]] },
+  { id: 'artCd', cat: 'spd', name: '必殺技の冷却', icon: 'clock', desc: '必殺技のクールタイム', start: 0, sys: 'arts',
+    ...upCost(40, 400, 30), max: 30, aw: 2.6,
+    eff: (L) => `-${pc(1 - 1 / (1 + 0.02 * L))}`, apply: (S, L) => { S.artCd /= 1 + 0.02 * L; },
+    miles: [[30, '必殺技のクールタイム-10%', (S) => { S.artCd *= 0.9; }]] },
+  // ── 特殊 ──
+  { id: 'artPow', cat: 'sp', name: '必殺技の威力', icon: 'bomb', desc: '必殺技のダメージ', start: 0, sys: 'arts',
+    ...upCost(40, 600, 100), max: 100, aw: 2.2,
+    eff: (L) => `×${fmtMulLog(0.1 * L + Math.floor(L / 25))}`, apply: (S, L) => { S.artPow += 0.1 * L + Math.floor(L / 25); },
+    miles: [[25, '必殺技×10 (以後25Lvごと)', () => {}]] },
+  { id: 'rushPow', cat: 'sp', name: 'ラッシュ倍率', icon: 'rush', desc: 'ラッシュ中のダメージと持続', start: 0, need: 130,
+    ...upCost(130, 450, 30), max: 30, aw: 2.6,
+    eff: (L) => `+${f1(0.4 * L)}・+${f1(0.1 * L)}秒`, apply: (S, L) => { S.rushMul += 0.4 * L; S.rushDur += 0.1 * L; },
+    miles: [[30, 'ラッシュ中は会心率+20%', (S) => { S.rushCrit += 0.2; }]] },
+  { id: 'rushGain', cat: 'sp', name: 'ラッシュ充填', icon: 'boost', desc: 'ラッシュゲージの溜まる速さ', start: 0, need: 130,
+    ...upCost(130, 450, 30), max: 30, aw: 2.6,
+    eff: (L) => `+${pc(0.03 * L)}`, apply: (S, L) => { S.rushGain *= 1 + 0.03 * L; },
+    miles: [[30, 'ラッシュ終了時にゲージが30%残る', (S) => { S.rushRefill = Math.max(S.rushRefill, 30); }]] },
+  { id: 'pierce', cat: 'sp', name: '貫通', icon: 'target', desc: 'ボスの耐性・障壁を無視する割合', start: 0, need: 200,
+    ...upCost(200, 500, 20), max: 20, aw: 2.8,
+    eff: (L) => `${pc(0.05 * L)}`, apply: (S, L) => { S.pierce += 0.05 * L; },
+    miles: [[20, '弱点属性のダメージ×3', (S) => { S.weakBonus += LGU(3); }]] },
+  { id: 'weak', cat: 'sp', name: '弱点看破', icon: 'eye', desc: '敵が定期的に弱点をさらし、その間ダメージが増える', start: 0, need: 250,
+    ...upCost(250, 600, 25), max: 25, aw: 2.8,
+    eff: (L) => `${f1(1.5 + 0.06 * L)}秒間 ×${f1(3 + 0.2 * L)}`, apply: (S, L) => { S.wpDur = Math.max(S.wpDur, 1.5 + 0.06 * L); S.wpMul *= 3 + 0.2 * L; },
+    miles: [[25, '弱点をさらす間隔 8秒→6秒', (S) => { S.wpEvery = Math.min(S.wpEvery, 6); }]] },
+  // ── 報酬 ──
+  { id: 'gain', cat: 'eco', name: '収光', icon: 'gain', desc: '光子の獲得量', start: 0,
+    ...upCost(3, 220, 60, 1.6), max: 60, aw: 2.2,
+    eff: (L) => `+${pc(0.15 * L)}`, apply: (S, L) => { S.goldAdd += 0.15 * L; },
+    miles: [[30, '光子獲得×2', (S) => { S.goldMul *= 2; }], [60, '光子獲得×3', (S) => { S.goldMul *= 3; }]] },
+  { id: 'luck', cat: 'eco', name: '幸運', icon: 'luck', desc: '星紋の運・黄金の虚晶・流れ星', start: 0, need: 50,
+    ...upCost(50, 300, 30), max: 30, aw: 2.6,
+    eff: (L) => `運+${pc(0.03 * L)}`, apply: (S, L) => { S.luck += 0.03 * L; S.goldenChance += 0.002 * L; S.starRate += 0.03 * L; },
+    miles: [[30, 'レア以上の星紋がさらに出やすい(運+30%)', (S) => { S.luck += 0.3; }]] },
+  { id: 'mats', cat: 'eco', name: '採集', icon: 'dust', desc: '素材と装備の獲得', start: 0, sys: 'gear',
+    ...upCost(20, 400, 40), max: 40, aw: 2.6,
+    eff: (L) => `素材+${pc(0.03 * L)}・装備+${pc(0.02 * L)}`, apply: (S, L) => { S.matMul += 0.03 * L; S.gearDrop += 0.02 * L; },
+    miles: [[40, '高レアの装備が出やすい(+10%)', (S) => { S.gearLuck += 0.1; }]] },
+  { id: 'thrift', cat: 'eco', name: '節約', icon: 'filter', desc: 'すべての通常強化の費用', start: 0, need: 160,
+    ...upCost(160, 500, 25), max: 25, aw: 2.4,
+    eff: (L) => `-${pc(1 - 0.98 ** L)}`, apply: (S, L) => { S.costMul *= 0.98 ** L; },
+    miles: [[25, '費用-10%', (S) => { S.costMul *= 0.9; }]] },
+];
+/** 自動光撃の基礎の攻撃回数 (毎秒) */
+export function asBaseRate(L) { return (1 + 0.06 * L) * 1.25 ** Math.floor(L / 25); }
+export const AS_UNLOCK = 8;
 export const UPGRADE_MAP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
 // ───────────────────────────── 星図 (永続強化) ─────────────────────────────

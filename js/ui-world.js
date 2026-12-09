@@ -26,7 +26,7 @@ export const WorldUI = {
     const release = this.holdPause();
     let sel = m.area.cur && AREA_MAP[m.area.cur] ? m.area.cur : 'origin';
     const body = h(`<div class="mp"><div class="mp-view"><div class="mp-world" style="width:${MW}px;height:${MH}px"></div><div class="sm-tools"><button class="icon-btn" data-z="in" aria-label="拡大">＋</button><button class="icon-btn" data-z="out" aria-label="縮小">－</button><button class="icon-btn" data-z="fit" aria-label="全体">${icon('map')}</button></div></div><div class="mp-info"></div></div>`);
-    const api = this.modal({ cls: 'full mp-modal', head: '<h2>宇宙探索</h2><p class="mp-sub"></p>', body, closeBtn: true, onClose: () => { release(); this.app.save(); this.updateTitle(); } });
+    const api = this.modal({ scene: 'map', cls: 'full mp-modal', head: '<h2>宇宙探索</h2><p class="mp-sub"></p>', body, closeBtn: true, onClose: () => { release(); this.app.save(); this.updateTitle(); } });
     const view = body.querySelector('.mp-view'), world = body.querySelector('.mp-world'), info = body.querySelector('.mp-info');
     const pz = panZoom(view, world, { min: 0.16, max: 1.4, size: MH, cx: MW / 2, cy: MH / 2 });
     const fitAll = () => { const r = view.getBoundingClientRect(); pz.center(MW / 2, MH / 2 + OY / 2, Math.min(r.width / MW, r.height / (MH - OY)) * 0.96); };

@@ -91,7 +91,7 @@ export const UNI = {
   shatterTime: [(p) => `氷結を付与。粉砕でボスの制限時間+${f2(p)}秒`, (S, p) => { frost(S); S.shatterBossTime += p; }],
   chain: [(p) => `雷撃の発生率+${pct(0.05 * p)}、連鎖+${r1(p)}`, (S, p) => { thunder(S); S.thunderChance += 0.05 * p; S.thunderChains += r1(p); }],
   thunderCloud: [(p) => `${Math.max(1.5, 6 / p).toFixed(1)}秒ごとに雷雲から雷撃`, (S, p) => { thunder(S); const t = Math.max(1.5, 6 / p); S.thunderCloud = S.thunderCloud ? Math.min(S.thunderCloud, t) : t; }],
-  autoTap: [(p) => `毎秒${f2(1.5 * p)}回の自動タップ`, (S, p) => { S.autoTap += 1.5 * p; }],
+  autoTap: [(p) => `自動光撃+毎秒${f2(1.5 * p)}回・自動光撃ダメージ×${f2(1 + p)}`, (S, p) => { S.autoTap += 1.5 * p; S.asLg += lg(1 + p); }],
   alchemy: [(p) => `会心のたび、敵${f2(0.4 * p)}体分×段階の光子`, (S, p) => { S.alchemy += 0.4 * p; }],
   interest: [(p) => `ステージ突破時、所持光子の${(0.5 * p).toFixed(1)}%を利子として得る`, (S, p) => { S.interest += 0.005 * p; }],
   golden: [(p) => `黄金の虚晶の出現+${pct(0.02 * p)}、報酬×${f2(1 + p)}`, (S, p) => { S.goldenChance += 0.02 * p; S.goldenMul += p; }],
@@ -150,6 +150,10 @@ export const AFF = [
   { id: 'elem', name: '属性ダメージ', slots: ['weapon', 'ring', 'engine', 'relic'], lg: 0.3, a: (S, v) => { S.lgElemAdd += v; } },
   { id: 'satpow', name: '衛星のダメージ', slots: ['engine', 'relic'], lg: 0.3, a: (S, v) => { S.satPow += v; } },
   { id: 'art', name: '必殺技ダメージ', slots: ['engine', 'crown', 'relic', 'weapon'], lg: 0.35, a: (S, v) => { S.artPow += v; } },
+  { id: 'aspow', name: '自動光撃ダメージ', slots: ['weapon', 'engine', 'ring'], lg: 0.35, a: (S, v) => { S.asLg += v; } },
+  { id: 'asspd', name: '自動光撃の回数', slots: ['weapon', 'engine', 'ring', 'amulet'], flat: [0.03, 0.1], fmt: (v) => `+${(v * 100).toFixed(1)}%`, a: (S, v) => { S.asRateMul *= 1 + v; } },
+  { id: 'chase', name: '追撃率', slots: ['weapon', 'ring'], flat: [0.01, 0.04], fmt: (v) => `+${(v * 100).toFixed(1)}%`, a: (S, v) => { S.chase += v; } },
+  { id: 'multi', name: '多重攻撃', slots: ['weapon', 'ring', 'crown'], flat: [0.02, 0.06], fmt: (v) => `+${(v * 100).toFixed(1)}%`, a: (S, v) => { S.doubleHit += v; } },
   { id: 'crit', name: '会心率', slots: ['ring', 'weapon', 'crown'], flat: [0.01, 0.04], fmt: (v) => `+${(v * 100).toFixed(1)}%`, a: (S, v) => { S.critChance += v; } },
   { id: 'critd', name: '会心倍率', slots: ['ring', 'weapon'], flat: [0.1, 0.4], fmt: (v) => `+${v.toFixed(2)}`, a: (S, v) => { S.critDmg += v; } },
   { id: 'combo', name: 'コンボ上限', slots: ['weapon', 'ring', 'amulet'], flat: [5, 20], int: true, fmt: (v) => `+${v}`, a: (S, v) => { S.comboCap += v; } },
@@ -383,7 +387,7 @@ export const GEAR_CAP = { k: 0.9, eco: 0.6 };
 export function gearCapLog(d) { return 1 + GEAR_CAP.k * Math.sqrt(hpLog(Math.max(1, d))); }
 /** 上限の基準深度: 到達深度を 10 単位で切り上げたもの */
 export function gearCapRef(depth) { return Math.max(10, Math.ceil(Math.max(1, depth) / 10) * 10); }
-const GEAR_LG_KEYS = ['lgTap', 'lgAll', 'lgCritAdd', 'lgGold', 'lgCore', 'lgAuto', 'satPow', 'artPow', 'lgElemAdd'];
+const GEAR_LG_KEYS = ['lgTap', 'lgAll', 'lgCritAdd', 'lgGold', 'lgCore', 'lgAuto', 'satPow', 'artPow', 'lgElemAdd', 'asLg'];
 /** 装備の倍率系の合計と上限。S を渡すと倍率以外の追加能力・固有能力も S に適用する */
 function gearLg(list, half, S, ref) {
   const T = { bossDmgMul: 1 };
@@ -407,7 +411,7 @@ function gearLg(list, half, S, ref) {
     if (b.set) sets[b.set] = (sets[b.set] || 0) + 1;
   }
   const boss = Math.log10(Math.max(1, T.bossDmgMul));
-  const dmg = Math.max(T.lgTap + T.lgAll + T.lgCritAdd + boss + T.lgElemAdd, T.lgAuto + T.lgAll + T.satPow + boss + T.lgElemAdd, T.artPow + T.lgTap + T.lgAll + boss);
+  const dmg = Math.max(T.lgTap + T.lgAll + T.lgCritAdd + boss + T.lgElemAdd, T.lgAuto + T.lgAll + T.satPow + boss + T.lgElemAdd, T.artPow + T.lgTap + T.lgAll + boss, T.asLg + T.lgTap + T.lgAll + T.lgCritAdd + boss);
   const eco = Math.max(T.lgGold, T.lgCore);
   // 基準深度が無いとき (ラン外) は装備レベルで代用する
   const cap = gearCapLog(ref > 0 ? ref : il);
