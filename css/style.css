@@ -1352,3 +1352,88 @@ body.calm .up-row.can .up-icon, body.calm .up-row.lb3 .up-lb, body.calm .btn.pri
 .gfx-presets button small { font-size: 9.5px; font-weight: 600; opacity: .8; }
 .gfx-presets button.active { color: #fff; border-color: rgba(245,215,138,.7); background: linear-gradient(180deg, rgba(245,215,138,.22), rgba(245,215,138,.05)); box-shadow: 0 0 12px rgba(245,215,138,.3); }
 .set-note { font-size: 11px; color: var(--dim); margin: -2px 0 8px; line-height: 1.5; }
+/* 能力タブ: 火力の内訳 */
+.dmg-box { margin: 8px 0 10px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.02)); border: 1px solid var(--line); }
+.dmg-box h4 { margin: 0 0 6px; font-size: 12px; color: #cfe0ff; display: flex; align-items: center; gap: 5px; }
+.dmg-box h4 small { color: var(--dim); font-weight: 500; }
+.dmg-box h4 .ico { color: var(--gold2); }
+.dmg-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,.4); margin-bottom: 6px; }
+.dmg-bar i { display: block; height: 100%; box-shadow: inset 0 1px 0 rgba(255,255,255,.4); }
+.dmg-leg { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--sub); margin-bottom: 10px; }
+.dmg-leg span { display: inline-flex; align-items: center; gap: 4px; }
+.dmg-leg span > i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.dmg-leg b { color: #fff; }
+.dmg-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11px; }
+.dmg-rows .k { color: var(--sub); }
+.dmg-rows .v { text-align: right; color: var(--dim); }
+.dmg-rows .v b { color: #e8eeff; margin-right: 4px; }
+/* ビルド共鳴 */
+.st-builds { margin-left: 6px; }
+.bld-chip { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff; background: color-mix(in srgb, var(--bc) 30%, transparent); border: 1px solid color-mix(in srgb, var(--bc) 60%, transparent); }
+.bld-list { display: flex; flex-direction: column; gap: 8px; }
+.bld { display: grid; grid-template-columns: 38px 1fr; gap: 10px; padding: 10px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
+.bld.on { border-color: color-mix(in srgb, var(--bc) 70%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--bc) 16%, transparent), rgba(255,255,255,.02)); box-shadow: 0 0 14px color-mix(in srgb, var(--bc) 25%, transparent); }
+.bld-ico { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--bc); background: color-mix(in srgb, var(--bc) 14%, transparent); }
+.bld-ico .ico { width: 20px; height: 20px; }
+.bld b { font-family: var(--font); font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.bld b em { font-style: normal; font-size: 10px; padding: 1px 6px; border-radius: 5px; background: var(--bc); color: #000; }
+.bld p { margin: 3px 0 5px; font-size: 11.5px; display: flex; flex-direction: column; gap: 1px; }
+.bld .pro { color: #9dffcc; } .bld .con { color: #ff9db0; }
+.bld-bar { height: 4px; border-radius: 3px; background: rgba(255,255,255,.08); overflow: hidden; }
+.bld-bar i { display: block; height: 100%; background: var(--bc); }
+
+/* ───────── v3.1 画面ごとの仕上げ: 輪廻ボード / 装備・星紋 / 宇宙地図 ───────── */
+/* エネルギーが流れる接続線 */
+.bd-edges line.flow, .sm-edges path.flow { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 3 26; opacity: .85; animation: edgeFlow 1.6s linear infinite; pointer-events: none; }
+.sm-edges path.flow { stroke-width: 2.4; stroke-dasharray: 4 34; animation-duration: 2.2s; }
+@keyframes edgeFlow { to { stroke-dashoffset: -29; } }
+body.lite .bd-edges line.flow, body.lite .sm-edges path.flow { animation: none; opacity: .35; }
+/* 階層ごとのボード背景 */
+.bd-modal .sheet { position: relative; isolation: isolate; }
+.bd-modal .sheet::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 1; border-radius: inherit; }
+.bd-L1 .sheet::before { background: repeating-radial-gradient(circle at 50% 18%, transparent 0 46px, color-mix(in srgb, var(--lc) 16%, transparent) 47px 48px); }
+.bd-L2 .sheet::before { background: conic-gradient(from 0deg at 50% 22%, transparent 0 20deg, color-mix(in srgb, var(--lc) 13%, transparent) 20deg 24deg, transparent 24deg 60deg, color-mix(in srgb, var(--lc) 13%, transparent) 60deg 64deg, transparent 64deg 120deg, color-mix(in srgb, var(--lc) 13%, transparent) 120deg 124deg, transparent 124deg 180deg, color-mix(in srgb, var(--lc) 13%, transparent) 180deg 184deg, transparent 184deg 240deg, color-mix(in srgb, var(--lc) 13%, transparent) 240deg 244deg, transparent 244deg 300deg, color-mix(in srgb, var(--lc) 13%, transparent) 300deg 304deg, transparent 304deg); }
+.bd-L3 .sheet::before { background: radial-gradient(60% 30% at 50% 0%, color-mix(in srgb, var(--lc) 22%, transparent), transparent), repeating-linear-gradient(60deg, transparent 0 38px, color-mix(in srgb, var(--lc) 12%, transparent) 39px 40px), repeating-linear-gradient(-60deg, transparent 0 38px, color-mix(in srgb, var(--lc) 12%, transparent) 39px 40px); }
+.bd-L4 .sheet::before { background: linear-gradient(color-mix(in srgb, var(--lc) 13%, transparent) 1px, transparent 1px) 0 0 / 32px 32px, linear-gradient(90deg, color-mix(in srgb, var(--lc) 13%, transparent) 1px, transparent 1px) 0 0 / 32px 32px; -webkit-mask-image: radial-gradient(90% 70% at 50% 30%, #000, transparent); mask-image: radial-gradient(90% 70% at 50% 30%, #000, transparent); }
+.bd-L5 .sheet::before { background: radial-gradient(40% 22% at 50% 10%, rgba(255,255,255,.16), transparent), conic-gradient(from 90deg at 50% 10%, rgba(255,120,200,.10), rgba(120,220,255,.10), rgba(255,230,120,.10), rgba(160,255,190,.10), rgba(255,120,200,.10)); opacity: .8; }
+/* ノードの質感・習得演出 */
+.nd-o { transition: transform .2s; }
+.nd.own .nd-o { box-shadow: inset 0 0 10px color-mix(in srgb, var(--lc) 55%, transparent), 0 0 8px color-mix(in srgb, var(--lc) 35%, transparent); }
+.nd.max .nd-o::after { content: ''; position: absolute; inset: -6px; border-radius: inherit; border: 1.5px dashed color-mix(in srgb, var(--lc) 70%, #fff); animation: spin 8s linear infinite; opacity: .8; }
+.nd.k-syn.max .nd-o::after { border-radius: 14px; }
+.nd.got .nd-o { animation: ndGot .7s cubic-bezier(.2,.9,.3,1.4); }
+.nd.got::before { content: ''; position: absolute; left: 50%; top: 22px; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid var(--lc); box-shadow: 0 0 18px var(--lc); animation: ndRing .7s ease-out forwards; pointer-events: none; }
+@keyframes ndGot { 0% { transform: scale(1.45); filter: brightness(2.2); } 100% { transform: scale(1); } }
+@keyframes ndRing { from { transform: scale(.6); opacity: 1; } to { transform: scale(2.4); opacity: 0; } }
+body.lite .nd.max .nd-o::after { animation: none; }
+
+/* 装備: レア度ごとの枠・発光・ホログラム */
+.gi { isolation: isolate; }
+.gi.r-r { box-shadow: inset 0 0 10px color-mix(in srgb, var(--rc) 25%, transparent); }
+.gi.r-e { box-shadow: inset 0 0 12px color-mix(in srgb, var(--rc) 35%, transparent), 0 0 8px color-mix(in srgb, var(--rc) 25%, transparent); }
+.gi.r-l, .gi.r-m, .gi.r-a { border-width: 1.5px; box-shadow: inset 0 0 14px color-mix(in srgb, var(--rc) 40%, transparent), 0 0 12px color-mix(in srgb, var(--rc) 40%, transparent); }
+.gi.r-l::before, .gi.r-m::before, .gi.r-a::before, .scard.E .scard-in::after, .scard.L .scard-in::after, .scard.M .scard-in::after, .scard.D .scard-in::after, .scard.T .scard-in::after, .scard.G .scard-in::after, .scard.F .scard-in::after {
+  content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.22) 45%, rgba(160,240,255,.18) 50%, rgba(255,170,240,.14) 55%, transparent 70%) no-repeat;
+  background-size: 260% 100%; background-position: 130% 0; mix-blend-mode: screen; animation: holo 3.6s ease-in-out infinite;
+}
+.gi.r-m::before { animation-duration: 2.8s; }
+.gi.r-a::before { background-image: linear-gradient(115deg, transparent 25%, rgba(255,120,200,.25) 38%, rgba(255,240,140,.25) 46%, rgba(120,255,200,.25) 54%, rgba(120,180,255,.25) 62%, transparent 75%); animation-duration: 2.2s; }
+.gi.r-a { border-color: transparent; background: linear-gradient(180deg, rgba(40,24,60,.9), rgba(16,14,40,.9)) padding-box, conic-gradient(from var(--ga, 0deg), #ff7ad9, #ffe07a, #7dffb2, #6fd2ff, #b98cff, #ff7ad9) border-box; }
+@keyframes holo { 0%, 40% { background-position: 130% 0; } 75%, 100% { background-position: -30% 0; } }
+body.lite .gi::before, body.lite .scard-in::after { animation: none; opacity: 0; }
+.cx-cell.r-l, .cx-cell.r-m, .cx-cell.r-a { box-shadow: 0 0 10px color-mix(in srgb, var(--rc) 35%, transparent); }
+
+/* 宇宙地図: 立体的な惑星とワープ */
+.mp-orb { position: relative; overflow: visible; box-shadow: inset -10px -12px 18px rgba(0,0,10,.65), inset 6px 6px 12px hsl(var(--h1) 100% 85% / .45), 0 0 26px hsl(var(--h1) 90% 55% / .55); }
+.mp-orb::before { content: ''; position: absolute; inset: -9px -18px; border-radius: 50%; border: 2px solid hsl(var(--h2) 90% 75% / .45); transform: rotate(-18deg) scaleY(.32); pointer-events: none; }
+.mp-node.lock .mp-orb::before { opacity: .2; }
+.mp-orb .ico { position: relative; z-index: 1; }
+.mp-node.cur .mp-orb { box-shadow: inset -10px -12px 18px rgba(0,0,10,.65), inset 6px 6px 12px hsl(var(--h1) 100% 85% / .45), 0 0 30px hsl(var(--h1) 90% 60% / .8); }
+.mp-warp { position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: inherit; overflow: hidden; }
+.mp-warp::before { content: ''; position: absolute; left: 50%; top: 50%; width: 220%; aspect-ratio: 1; transform: translate(-50%, -50%) scale(.1); background: repeating-conic-gradient(from 0deg, hsl(var(--h1) 90% 85% / .9) 0 .6deg, transparent .6deg 7deg); -webkit-mask-image: radial-gradient(circle, transparent 8%, #000 30%, transparent 70%); mask-image: radial-gradient(circle, transparent 8%, #000 30%, transparent 70%); animation: warpZoom .9s cubic-bezier(.5,0,.8,.4) forwards; }
+.mp-warp::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgba(255,255,255,.9), hsl(var(--h1) 90% 70% / .4) 25%, transparent 60%); opacity: 0; animation: warpFlash .9s ease-out forwards; }
+@keyframes warpZoom { to { transform: translate(-50%, -50%) scale(1.6) rotate(8deg); opacity: 0; } }
+@keyframes warpFlash { 55% { opacity: 0; } 70% { opacity: .9; } 100% { opacity: 0; } }
+body.calm .mp-warp::after { display: none; }
+.gi.eq { outline: 2px solid var(--cyan); outline-offset: -2px; }

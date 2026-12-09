@@ -1,4 +1,6 @@
 // エントリーポイント: ゲームループ・入力・イベント連携・保存
+import { BUILD_MAP } from './builds.js';
+import { TitleBg } from './title-bg.js';
 import { playPrestigeAnim } from './fx-overlay.js';
 import { Game } from './game.js';
 import { Renderer } from './render.js';
@@ -40,6 +42,7 @@ class App {
     this.applySettings();
     this.ui.setBuyMode(this.settings.buyMode || 1);
     this.titleBg = new TitleBg(document.getElementById('title-cv'));
+    this.titleBg.bgAnim = this.settings.bgAnim !== false; this.titleBg.quality = this.settings.quality;
     this.toTitle(true);
     // 起動時: 閉じていた間の次元炉 (ラン分は「続きから」の時に計算する)
     const away0 = (Date.now() - (this.savedAt || Date.now())) / 1000;
@@ -93,6 +96,7 @@ class App {
     R.reduceFlash = !!s.reduceFlash; R.dynQ = s.dynQ !== false;
     this.fpsCap = +s.fpsCap || 60;
     document.body.classList.toggle('calm', !!s.reduceFlash);
+    document.body.classList.toggle('lite', s.bgAnim === false || s.quality === 'low');
     if (this.titleBg) { this.titleBg.bgAnim = R.bgAnim; this.titleBg.quality = s.quality; }
     this.ui.updateAsBtn && this.ui.updateAsBtn();
     this.ui.cache = {};
@@ -113,6 +117,7 @@ class App {
     this.ui.clearHints();
     this.ui.showScreen('scr-title');
     this.ui.updateTitle();
+    this.titleBg.setProgress(this.game.meta);
     this.sound.setMode('title');
     this.sound.setIntensity(0);
     setTimeout(() => this.checkSysIntro(), boot ? 900 : 350);
@@ -376,6 +381,13 @@ class App {
         ui.updateUpgrades(true);
       }
     });
+    g.on('build', ({ added }) => {
+      for (const id of added) {
+        const b = BUILD_MAP[id];
+        if (b) ui.toast(`ビルド共鳴: ${b.name}`, `長所 ${b.pros} ／ 短所 ${b.cons}`, b.icon, 'core', 3200);
+      }
+      if (inGame()) R().onMilestone();
+    });
     g.on('volley', (d) => { if (inGame()) R().onVolley(d); });
     g.on('chase', (d) => { if (inGame()) R().onChase(d); });
     g.on('execute', (d) => { if (!inGame()) return; R().onExecute(d); snd.execute(); });
@@ -618,59 +630,6 @@ class App {
 }
 
 // ───────── タイトル背景 ─────────
-class TitleBg {
-  constructor(cv) {
-    this.cv = cv; this.c = cv.getContext('2d');
-    this.t = 0;
-    this.resize();
-  }
-  resize() {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    this.W = this.cv.clientWidth || window.innerWidth; this.H = this.cv.clientHeight || window.innerHeight;
-    this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
-    this.c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.stars = Array.from({ length: 140 }, () => ({ a: Math.random() * Math.PI * 2, r: Math.random(), s: 0.2 + Math.random() * 0.8, tw: Math.random() * 6 }));
-    this.shards = Array.from({ length: 7 }, () => ({ x: Math.random() * this.W, y: Math.random() * this.H, s: 6 + Math.random() * 16, h: [200, 280, 320, 45][Math.floor(Math.random() * 4)], r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.6, vy: -6 - Math.random() * 10 }));
-  }
-  frame(dt) {
-    const c = this.c, W = this.W, H = this.H;
-    this.t += dt;
-    const bg = c.createRadialGradient(W / 2, H * 0.32, 0, W / 2, H * 0.32, Math.max(W, H) * 0.9);
-    bg.addColorStop(0, '#1b1f52'); bg.addColorStop(0.35, '#0e1030'); bg.addColorStop(1, '#04050d');
-    c.fillStyle = bg; c.fillRect(0, 0, W, H);
-    c.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) {
-      const x = W / 2 + Math.cos(this.t * 0.1 + i * 2.1) * W * 0.3, y = H * 0.35 + Math.sin(this.t * 0.13 + i) * H * 0.15;
-      const g = c.createRadialGradient(x, y, 0, x, y, W * 0.7);
-      g.addColorStop(0, ['rgba(80,140,255,.16)', 'rgba(255,79,216,.12)', 'rgba(94,240,255,.1)'][i]);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
-      c.fillStyle = g; c.fillRect(0, 0, W, H);
-    }
-    // 渦を巻く星
-    const cx = W / 2, cy = H * 0.3, maxR = Math.hypot(W, H) * 0.6;
-    for (const s of this.stars) {
-      s.a += dt * 0.05 * (1.2 - s.r);
-      s.tw += dt * 2;
-      const rr = s.r * maxR;
-      const x = cx + Math.cos(s.a) * rr, y = cy + Math.sin(s.a) * rr * 0.75;
-      c.fillStyle = `rgba(220,235,255,${(0.3 + 0.5 * s.s) * (0.6 + 0.4 * Math.sin(s.tw))})`;
-      const sz = s.s > 0.85 ? 2 : 1.2;
-      c.fillRect(x, y, sz, sz);
-    }
-    // 漂う結晶
-    for (const s of this.shards) {
-      s.y += s.vy * dt; s.r += s.vr * dt;
-      if (s.y < -30) { s.y = H + 30; s.x = Math.random() * W; }
-      c.save(); c.translate(s.x, s.y); c.rotate(s.r);
-      c.fillStyle = `hsla(${s.h},80%,60%,.18)`;
-      c.strokeStyle = `hsla(${s.h},100%,80%,.35)`;
-      c.beginPath(); c.moveTo(0, -s.s * 1.6); c.lineTo(s.s, 0); c.lineTo(0, s.s * 1.6); c.lineTo(-s.s, 0); c.closePath(); c.fill(); c.stroke();
-      c.restore();
-    }
-    c.globalCompositeOperation = 'source-over';
-  }
-}
-
 const app = new App();
 window.__app = app;
 try { app.init(); } catch (e) {

@@ -205,10 +205,10 @@ export const LayerUI = {
     const release = this.holdPause();
     const nodes = SKILLS[k];
     const rows = Math.max(...nodes.map((n) => n.y)) + 1;
-    let sel = null;
+    let sel = null, got = null;
     const body = h(`<div class="bd" style="${lvars(k)}"></div>`);
     const api = this.modal({ scene: 'board',
-      cls: 'full bd-modal', head: `<div class="bd-head" style="${lvars(k)}"><h2>${icon(L.icon)}${L.name}ボード</h2><div class="bd-pts"><b class="bd-pn"></b><small>${L.pt}</small></div></div>`,
+      cls: `full bd-modal bd-L${k}`, head: `<div class="bd-head" style="${lvars(k)}"><h2>${icon(L.icon)}${L.name}ボード</h2><div class="bd-pts"><b class="bd-pn"></b><small>${L.pt}</small></div></div>`,
       body, closeBtn: true, onClose: () => { release(); this.updateTitle(); },
     });
     api.el.querySelector('.sheet').setAttribute('style', lvars(k));
@@ -238,6 +238,7 @@ export const LayerUI = {
         const on = (m.L[k].sk[id] || 0) > 0 && (m.L[k].sk[n.id] || 0) > 0;
         const half = (m.L[k].sk[id] || 0) > 0;
         edges += `<line x1="${(p.x + 0.5) * 100}" y1="${(p.y + 0.5) * 100}" x2="${(n.x + 0.5) * 100}" y2="${(n.y + 0.5) * 100}" class="${on ? 'on' : half ? 'half' : ''} ${n.any ? 'any' : ''}" vector-effect="non-scaling-stroke"/>`;
+        if (on) edges += `<line x1="${(p.x + 0.5) * 100}" y1="${(p.y + 0.5) * 100}" x2="${(n.x + 0.5) * 100}" y2="${(n.y + 0.5) * 100}" class="flow" vector-effect="non-scaling-stroke"/>`;
       }
       let html = `${intro}${auto ? `<div class="bd-auto">${icon('auto')}自動習得が有効 (ルール変更スキルを除く)</div>` : ''}
         <div class="bd-grid" style="height:${rows * 80}px"><svg class="bd-edges" viewBox="0 0 700 ${rows * 100}" preserveAspectRatio="none">${edges}</svg>`;
@@ -246,11 +247,12 @@ export const LayerUI = {
         const st = state(n);
         const off = n.kind === 'rule' && lv > 0 && m.L[k].off && m.L[k].off[n.id];
         const hid = st === 'hid';
-        html += `<button class="nd ${st} k-${n.kind || 'n'} ${off ? 'off' : ''} ${sel === n.id ? 'sel' : ''}" data-id="${n.id}" style="left:${((n.x + 0.5) / 7 * 100).toFixed(3)}%;top:${((n.y + 0.5) / rows * 100).toFixed(3)}%">
+        html += `<button class="nd ${st} k-${n.kind || 'n'} ${off ? 'off' : ''} ${sel === n.id ? 'sel' : ''} ${got === n.id ? 'got' : ''}" data-id="${n.id}" style="left:${((n.x + 0.5) / 7 * 100).toFixed(3)}%;top:${((n.y + 0.5) / rows * 100).toFixed(3)}%">
           <span class="nd-o">${hid ? '<b>？</b>' : icon(n.icon)}</span>${!hid && n.max > 1 ? `<i class="nd-lv">${lv}/${n.max}</i>` : ''}
           <span class="nd-n">${hid ? '？？？' : n.name}</span></button>`;
       }
       html += '</div>';
+      got = null;
       const y = body.parentElement ? body.parentElement.scrollTop : 0;
       body.innerHTML = html;
       if (body.parentElement) body.parentElement.scrollTop = y;
@@ -285,13 +287,13 @@ export const LayerUI = {
         </div>`;
       const buy = detail.querySelector('.bdd-buy');
       if (buy) buy.addEventListener('click', () => {
-        if (g.buySkill(k, n.id)) { this.app.sound.skill(n.kind === 'key' || n.kind === 'unlock'); this.skillBought(k, n); render(); this.app.save(); }
+        if (g.buySkill(k, n.id)) { this.app.sound.skill(n.kind === 'key' || n.kind === 'unlock'); this.skillBought(k, n); got = n.id; render(); this.app.save(); }
         else this.app.sound.denied();
       });
       const mx = detail.querySelector('.bdd-max');
       if (mx) mx.addEventListener('click', () => {
         let c = 0; while (c < 1000 && g.buySkill(k, n.id)) c++;
-        if (c) { this.app.sound.skill(true); this.skillBought(k, n); render(); this.app.save(); } else this.app.sound.denied();
+        if (c) { this.app.sound.skill(true); this.skillBought(k, n); got = n.id; render(); this.app.save(); } else this.app.sound.denied();
       });
       const tg = detail.querySelector('.bdd-tg');
       if (tg) tg.addEventListener('click', () => { g.toggleRule(k, n.id); this.app.sound.ui(); render(); this.app.save(); });

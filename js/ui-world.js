@@ -85,7 +85,9 @@ export const WorldUI = {
       </div>`;
       const btn = h(`<button class="btn ${m.area.cur === a.id ? 'ghost' : 'primary'} mp-go" ${ok ? '' : 'disabled'}>${icon('map')}<span>${m.area.cur === a.id ? '出撃先に設定済み' : 'この宙域を出撃先にする'}</span></button>`);
       if (ok && m.area.cur !== a.id) btn.addEventListener('click', () => {
-        m.area.cur = a.id; this.app.sound.buy(true); this.app.save();
+        m.area.cur = a.id; this.app.sound.warp(); this.app.save();
+        const view = api.el.querySelector('.mp-view');
+        if (view && !document.body.classList.contains('lite')) { const w = h(`<div class="mp-warp" style="--h1:${a.hue}"></div>`); view.appendChild(w); setTimeout(() => w.remove(), 1000); }
         if (g.run || this.app.pendingRun) this.toast(`出撃先: ${a.name}`, '次の出撃から反映される', 'map', 'info', 1800);
         draw(); showInfo();
       });

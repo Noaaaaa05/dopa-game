@@ -1,12 +1,12 @@
 // Service Worker: オフライン対応 + 高速起動 (stale-while-revalidate)
-const VERSION = 'lumina-v3.0.0';
+const VERSION = 'lumina-v3.1.0';
 const ASSETS = [
   './', './index.html', './css/style.css', './manifest.webmanifest',
   './js/main.js', './js/game.js', './js/data.js', './js/ui.js', './js/render.js', './js/audio.js',
   './js/util.js', './js/icons.js', './js/save.js', './js/big.js', './js/layers.js', './js/ui-layers.js',
   './js/unlock.js', './js/constel.js', './js/ui-constel.js', './js/gear.js', './js/sats.js', './js/world.js', './js/lab.js',
   './js/feats.js', './js/v3game.js', './js/forge.js', './js/render-v3.js', './js/ui-gear.js', './js/ui-sats.js', './js/ui-world.js',
-  './js/ui-records.js',
+  './js/ui-records.js', './js/render-fx.js', './js/fx-overlay.js', './js/title-bg.js', './js/builds.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 

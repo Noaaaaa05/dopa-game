@@ -12,12 +12,18 @@ import { N } from '../js/big.js';
 import { GEAR_CAP } from '../js/gear.js';
 
 const RUNS = +(process.argv[2] || 12);
-const TPS = +(process.argv[3] || 6);
+// プロファイル: manual (手動6回/秒+自動光撃) / idle (出撃直後30秒だけ手動、以後は放置) / noas (自動光撃OFF) / beginner (手動3回/秒・購入が遅い) / veteran (手動8回/秒)
+const PROFILE = process.env.PROFILE || 'manual';
+const TPS = process.argv[3] !== undefined ? +process.argv[3] : ({ idle: 0, beginner: 3, veteran: 8 }[PROFILE] ?? 6);
+// idle: 出撃直後の30秒だけ手動タップし (最初の敵を倒す程度)、あとは自動光撃・衛星に任せる
+const IDLE_TAP_T = 30;
+const BUY_DT = PROFILE === 'beginner' ? 3 : 0.5;
 const DT = 0.05;
 const GEAR = process.env.GEAR === '1';
 
 function simRun(g, opts = {}) {
   const meta = g.meta;
+  g.asOn = PROFILE !== 'noas';
   g.startRun(opts.core || 'white', { chal: opts.chal });
   let t = 0, tapAcc = 0, buyAcc = 0;
   const checkpoints = {};
@@ -36,15 +42,16 @@ function simRun(g, opts = {}) {
     g.tick(dt);
     if (!g.run) break;
     const r = g.run;
-    if (!g.S.autoTap || TPS > 0) {
-      tapAcc += dt * TPS;
+    const tps = PROFILE === 'idle' ? (t < IDLE_TAP_T ? 6 : 0) : TPS;
+    if (tps > 0) {
+      tapAcc += dt * tps;
       while (tapAcc >= 1) { tapAcc--; g.tap(); if (!g.run) break; }
     }
     if (!g.run) break;
     if (r.rushReady) g.startRush();
     if (r.star && r.star.t > 0.3 && Math.random() < 0.02) g.catchStar();
     buyAcc += dt;
-    if (buyAcc > 0.5) { buyAcc = 0; g.autoBuy(); if (GEAR && process.env.NOART !== '1' && g.equippedArts) for (const id of g.equippedArts()) g.castArt(id); }
+    if (buyAcc > BUY_DT) { buyAcc = 0; g.autoBuy(); if (GEAR && process.env.NOART !== '1' && g.equippedArts) for (const id of g.equippedArts()) g.castArt(id); }
     if (r.farming) {
       r.farmT += dt;
       if (r.farmT > 25 || (r.farmT > 5 && g.bossWinnable())) { r.farmT = 0; g.challengeBoss(); }

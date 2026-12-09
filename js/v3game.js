@@ -118,7 +118,7 @@ export const V3 = {
     if (t && ownedTitles(m).some((x) => x.id === t.id)) t.s(S);
     // 装備
     const half = r && r.pacts && r.pacts.includes('pc_bind');
-    if (sysOn(m, 'gear')) {
+    if (sysOn(m, 'gear') && !(this.probe && this.probe.gear)) {
       const depth = r ? r.maxDepth : 0;
       this.gearSets = r && r.chal === 'ch_rgear' ? applyGear(m, S, { items: r.rg, half, depth }) : applyGear(m, S, { half, depth });
       for (const gs of this.gearSets) if (gs.n > (m.life.setMax || 0) && gs.t > 0) m.life.setMax = gs.n;

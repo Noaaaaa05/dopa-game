@@ -9,7 +9,7 @@ import {
 import {
   LAYERS, SKILLS, SKILL_MAP, computePerm, layerBaseLog, nodeCost, nodeReqMet, nodeVisible,
   CHALLENGES, CHAL_MAP, chalGoal, CHAL_MAX, chalTotal, chalKinds, FURNACES, furnCost, furnRateLog,
-  LAWS, lawCost, codexPct, masteryStars,
+  LAWS, lawCost, codexPct, masteryStars, newPerm,
 } from './layers.js';
 import { weightedPick } from './util.js';
 import { SPB_MAP } from './world.js';
@@ -19,9 +19,12 @@ import { labLv } from './lab.js';
 import { STARMAP, SM_MAP, smCost, smCanLevel } from './constel.js';
 import { V3, v3MetaDefaults, v3LifeDefaults, ensureRunV3 } from './v3game.js';
 import { installFeats } from './feats.js';
+import { BUILD_MAP, detectBuilds } from './builds.js';
 
 installFeats();
 
+/** 「交響曲」などコンボ数に比例して累積する倍率の上限コンボ (自動光撃でコンボが際限なく伸びるため) */
+export const COMBO_K_CAP = 5000;
 export const BAL = {
   hp0: 6, hpA: 0.2, hpB: 0.0002,
   g0: 0.7, gR: 0.915,
@@ -118,6 +121,7 @@ export class Game {
     if (this.run) this.recalc();
   }
   permFor(run) {
+    if (this.probe && this.probe.perm) return (this._emptyP ||= newPerm());
     if (run && run.chal === 'ch_void') return (this.Pvoid ||= computePerm(this.meta, { noL1: true }));
     return this.P;
   }
@@ -234,7 +238,8 @@ export class Game {
     const S = baseStats();
     const P = this.permFor(r);
     const voidChal = r && r.chal === 'ch_void';
-    if (!voidChal) for (const m of STARMAP) { const lv = this.metaLv(m.id); if (lv > 0) m.apply(S, Math.min(lv, m.max)); }
+    const pb = this.probe || {};
+    if (!voidChal && !pb.star) for (const m of STARMAP) { const lv = this.metaLv(m.id); if (lv > 0) m.apply(S, Math.min(lv, m.max)); }
     this.v3Pre(S, r, P);
     // 永続ボーナス (階層スキル・試練・炉・律・図鑑)
     S.critChance += P.critChance; S.critDmg += P.critDmg; S.critTierBonus += P.critTier; S.luck += P.luck;
@@ -254,7 +259,7 @@ export class Game {
     // 通常強化 (効果と節目のボーナス)
     for (const u of UPGRADES) {
       const L = r.up[u.id] || 0;
-      if (L <= 0) continue;
+      if (L <= 0 || (pb.up && u.id !== 'tap' && u.id !== 'auto')) continue;
       if (u.apply) u.apply(S, L);
       if (u.miles) for (const [lv, , fn] of u.miles) if (L >= lv) fn(S);
     }
@@ -265,7 +270,7 @@ export class Game {
       const c = CARD_MAP[id]; const lv = r.cards[id];
       if (!c || lv <= 0) continue;
       const times = c.r === 'F' ? S.fusionMul : 1;
-      for (let i = 0; i < times; i++) c.apply(S, lv);
+      if (!pb.cards) for (let i = 0; i < times; i++) c.apply(S, lv);
       const evo = (r.evo && r.evo[id]) || 0;
       if (evo > 0) {
         const f = RARITY[c.r].f * S.evoBoost;
@@ -287,25 +292,32 @@ export class Game {
     const sets = [];
     for (const st of SETS) {
       let n = 0; for (const id of st.cards) if (r.cards[id]) n++;
-      if (n >= S.setNeed) { for (let i = 0; i < S.setMul; i++) st.apply(S); sets.push(st.id); }
+      if (n >= S.setNeed) { if (!pb.sets) for (let i = 0; i < S.setMul; i++) st.apply(S); sets.push(st.id); }
     }
-    for (const id of sets) if (!prevSets.includes(id)) { this.meta.life.sets++; this.emit('set', { id }); }
-    r.sets = sets; this.activeSets = sets;
+    if (!this.probe) {
+      for (const id of sets) if (!prevSets.includes(id)) { this.meta.life.sets++; this.emit('set', { id }); }
+      r.sets = sets; this.activeSets = sets;
+    }
     // シナジー
     const prevTiers = this.synTiers || {};
     const tiers = {};
     const need = P.synNeed || 0;
     for (const tag of TAG_ORDER) {
       const n = counts[tag] || 0; let t = 0;
-      for (const s of SYNERGY[tag]) if (n >= Math.max(1, s.n - need)) { s.apply(S); t++; }
-      if (S.synBonus > 0 && t > 0) for (let i = 0; i < S.synBonus && t < SYNERGY[tag].length; i++) { SYNERGY[tag][t].apply(S); t++; }
+      for (const s of SYNERGY[tag]) if (n >= Math.max(1, s.n - need)) { if (!pb.syn) s.apply(S); t++; }
+      if (S.synBonus > 0 && t > 0) for (let i = 0; i < S.synBonus && t < SYNERGY[tag].length; i++) { if (!pb.syn) SYNERGY[tag][t].apply(S); t++; }
       tiers[tag] = t;
+      if (this.probe) continue;
       if (t > (prevTiers[tag] || 0) && this.synTiers) this.emit('synergy', { tag, tier: t });
       if (t > this.meta.life.synMax) this.meta.life.synMax = t;
     }
-    this.synTiers = tiers;
-    this.tagCounts = counts;
-    this.checkSynHidden(tiers);
+    if (!this.probe) {
+      this.synTiers = tiers;
+      this.tagCounts = counts;
+      this.checkSynHidden(tiers);
+    }
+    // ビルド共鳴 (判定は tick で数秒ごと)
+    if (!pb.builds) for (const id of r.builds || []) { const b = BUILD_MAP[id]; if (b) b.apply(S, this); }
     // 航路
     if (r.route) {
       const rt = ROUTE_MAP[r.route];
@@ -388,7 +400,7 @@ export class Game {
     if (r.blessT > 0) m += LOG(5 * S.blessMul);
     if (S.burnAll && r.burn > 0) m += S.burnAll * Math.floor(r.burn);
     if (S.comboHigh && r.combo >= 100) m += LOG(1 + S.comboHigh);
-    if (S.comboK) m += S.comboK * r.combo;
+    if (S.comboK) m += S.comboK * Math.min(r.combo, COMBO_K_CAP);
     if (P.comboBig && r.combo >= 500) m += P.comboBig;
     if (S.loneMul > 1 && this.distinctCards() <= 10) m += LOG(S.loneMul);
     if (S.lowLifeMul > 1 && r.lives === 1) m += LOG(S.lowLifeMul);
@@ -807,14 +819,14 @@ export class Game {
     if (!this.canAct() || this.S.noTap) return null;
     const S = this.S;
     r.stats.taps++;
-    if (!auto) { this.meta.life.taps++; r.lastTapT = r.stats.time; } else r.stats.asHits = (r.stats.asHits || 0) + 1;
+    if (!auto) { this.meta.life.taps++; r.lastTapT = r.stats.time; r.mtc = (r.mtc || 0) + 1; } else r.stats.asHits = (r.stats.asHits || 0) + 1;
     // コンボ (自動光撃は半分ずつ)
     if (!auto) { this.addCombo(1); r.comboT = S.comboWindow; }
     else this.addCombo(S.asComboK);
     // オーバークロック
     if (S.overclock > 0) { r.oc = Math.min(S.overclock, r.oc + (auto ? 0.01 : 0.03)); r.ocT = 2; }
-    this.addRush(auto ? 0.15 : 0.8);
-    const base = this.tapLog() + LOG(this.comboMul()) + this.enemyAmpLog() + (auto ? S.asLg : 0);
+    this.addRush(auto ? (S.asRush ? 0.16 : 0.08) : 0.8);
+    const base = this.tapLog() + LOG(this.comboMul()) + this.enemyAmpLog() + (auto ? S.asLg : (S.manualLg || 0));
     const chance = this.critChanceNow() + (auto ? S.asCrit : 0);
     const bonus = auto ? S.asTier : 0;
     const hits = 1 + (this.rand() < S.doubleHit ? 1 : 0) + (S.doubleHit > 1 && this.rand() < S.doubleHit - 1 ? 1 : 0) + (r.mirrorT > 0 ? 1 : 0);
@@ -854,7 +866,7 @@ export class Game {
     r.stats.taps += n; r.stats.asHits = (r.stats.asHits || 0) + n;
     this.addCombo(n * S.asComboK);
     if (S.overclock > 0) { r.oc = Math.min(S.overclock, r.oc + 0.01 * n); r.ocT = 2; }
-    this.addRush(0.15 * n);
+    this.addRush(0.08 * n);
     const base = this.tapLog() + LOG(this.comboMul()) + this.enemyAmpLog() + S.asLg;
     const chance = this.critChanceNow() + S.asCrit;
     // 会心は最大8回分を抽選し、その平均を n 回分に当てはめる
@@ -1111,6 +1123,60 @@ export class Game {
     this.spawnEnemy(ZERO);
   }
   /** ボスに勝てそうか (自動再挑戦の判断) */
+  /**
+   * ダメージの内訳: 要素ごとに「その要素を外した場合」と比べた倍率 (log10)。
+   * 光撃 1撃・衛星DPS・自動光撃DPS それぞれについて返す
+   */
+  damageBreakdown() {
+    const r = this.run;
+    if (!r) return [];
+    const measure = () => {
+      const tap = this.tapLog(), auto = this.S.autoZero ? -Infinity : this.autoLog();
+      const asR = this.asRate();
+      return { tap, auto, as: asR > 0 ? this.asHitLog() + LOG(asR) : -Infinity };
+    };
+    const base = measure();
+    const srcs = [['star', '星図'], ['perm', '輪廻スキル・研究・図鑑'], ['up', '通常強化 (光撃・衛星以外)'], ['cards', '星紋'], ['sets', '星紋セット'], ['syn', 'シナジー'], ['builds', 'ビルド共鳴'], ['gear', '装備']];
+    const out = [];
+    try {
+      for (const [k, name] of srcs) {
+        if (k === 'gear' && !sysOn(this.meta, 'gear')) continue;
+        this.probe = { [k]: true };
+        this.recalc();
+        const m = measure();
+        const d = (a, b) => (a > -Infinity && b > -Infinity ? a - b : a > -Infinity ? Infinity : 0);
+        out.push({ k, name, tap: d(base.tap, m.tap), auto: d(base.auto, m.auto), as: d(base.as, m.as) });
+      }
+    } finally {
+      this.probe = null;
+      this.recalc();
+    }
+    return { base, rows: out };
+  }
+  /** ビルド共鳴の判定 (数秒ごと)。変わったら再計算して知らせる */
+  updateBuilds(dt = 2) {
+    const r = this.run;
+    if (!r) return;
+    r.mtr = (r.mtr || 0) * 0.6 + ((r.mtc || 0) / dt) * 0.4; r.mtc = 0;
+    // 均衡: 手動・自動光撃・衛星がそれぞれ火力の2割以上
+    const S = this.S;
+    const a = S.noTap || r.mtr < 0.5 ? -Infinity : this.tapLog() + LOG(r.mtr);
+    const asR = this.asRate();
+    const b = asR > 0 ? this.asHitLog() + LOG(asR) : -Infinity;
+    const c = S.autoZero ? -Infinity : this.autoLog();
+    const mx = Math.max(a, b, c);
+    if (mx > -Infinity) {
+      const fa = 10 ** (a - mx), fb = 10 ** (b - mx), fc = 10 ** (c - mx), tot = fa + fb + fc;
+      r.hyb = Math.min(fa, fb, fc) / tot >= 0.2 ? 1.5 : 0;
+    }
+    const ids = detectBuilds(this);
+    const prev = r.builds || [];
+    if (ids.join() === prev.join()) return;
+    r.builds = ids;
+    this.recalc();
+    const added = ids.filter((x) => !prev.includes(x));
+    if (added.length) this.emit('build', { ids, added });
+  }
   /** 敵の危険度 1〜5 (今の火力で制限時間内に倒しきれるかの目安) */
   dangerOf(e) {
     const r = this.run, S = this.S;
@@ -1594,6 +1660,8 @@ export class Game {
     const t = this._autoT; this._autoT = 0;
     const P = this.P, A = this.meta.auto, r = this.run;
     if (r) {
+      this._bT = (this._bT || 0) + t;
+      if (this._bT >= 2) { this.updateBuilds(this._bT); this._bT = 0; }
       if (P.auto.card && A.card && r.queue.length) this.autoChoose();
       if (P.auto.buy && A.buy && !r.queue.length) this.autoBuy();
       if (r.farming && !r.ev) {

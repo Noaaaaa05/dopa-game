@@ -150,6 +150,7 @@ export const ConstelUI = {
           const k = n.kind === 'cross' ? 0.18 : 0.06;
           const cx = mx + (mx - C) * k, cy = my + (my - C) * k;
           e += `<path d="M${x1},${y1} Q${cx},${cy} ${x2},${y2}" class="${on ? 'on' : half && vis ? 'half' : ''} ${n.any ? 'any' : ''}" style="--ec:${col(n)}"/>`;
+          if (on) e += `<path d="M${x1},${y1} Q${cx},${cy} ${x2},${y2}" class="flow"/>`;
         }
       }
       edgeSvg.innerHTML = e;

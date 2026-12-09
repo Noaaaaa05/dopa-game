@@ -5,6 +5,7 @@ import {
 } from './data.js';
 import { upValueLog } from './game.js';
 import { applyGfxPreset } from './save.js';
+import { BUILDS, BUILD_MAP } from './builds.js';
 import { N } from './big.js';
 import { fmt, fmtTime, fmtMulLog } from './util.js';
 import { icon } from './icons.js';
@@ -360,6 +361,21 @@ export class UI {
     this.app.sound.bossIntro(lv);
   }
 
+  /** ビルドの型の一覧 (成立条件への近さ・長所・短所) */
+  showBuilds() {
+    const g = this.g, r = g.run;
+    if (!r) return;
+    const body = h('<div class="bld-list"></div>');
+    const act = r.builds || [];
+    body.innerHTML = `<p class="set-note">ランの構成から「型」が判定され、長所と短所が付く (同時に2つまで。強く成立している順)。判定は数秒ごと。</p>` + BUILDS.map((b) => {
+      let v = 0; try { v = b.cond(g, r, g.S) || 0; } catch (e) { v = 0; }
+      const on = act.includes(b.id);
+      return `<div class="bld ${on ? 'on' : ''}" style="--bc:${b.color}"><span class="bld-ico">${icon(b.icon)}</span><div><b>${b.name}${on ? '<em>発動中</em>' : ''}</b>
+        <p><span class="pro">＋ ${b.pros}</span><span class="con">－ ${b.cons}</span></p><div class="bld-bar"><i style="width:${Math.min(100, v * 100).toFixed(0)}%"></i></div></div></div>`;
+    }).join('');
+    this.modal({ cls: 'full', title: 'ビルドの型', sub: '16の型と成立までの近さ', body, closeBtn: true });
+  }
+
   /** 戦闘画面左下の自動光撃ボタン */
   updateAsBtn() {
     const g = this.g, b = $('btn-as');
@@ -443,7 +459,7 @@ export class UI {
     const g = this.g, r = g.run, S = g.S;
     if (!r) return;
     const rows = [
-      ['タップダメージ', S.noTap ? '無効' : fmt(g.tapBase())],
+      ['光撃 (1撃)', S.noTap ? '無効' : fmt(g.tapBase())],
       ['衛星DPS', S.autoZero ? '停止中' : fmt(g.autoDps()) + '/秒'],
       ['全ダメージ倍率', '×' + fmtMulLog(g.globalLog())],
       ['会心率', (g.critChanceNow() * 100).toFixed(0) + '%'],
@@ -476,8 +492,35 @@ export class UI {
     if (g.combos && g.combos.length) rows.push(['星辰の共鳴', g.combos.map((c) => c.name).join('・')]);
     if (r.ev) rows.push(['特殊戦', `${{ rush: 'ボスラッシュ', inf: '無限ボスラッシュ', raid: 'レイド' }[r.ev.kind]} ${r.ev.wave + 1}戦目`]);
     rows.push(['撃破数', r.stats.kills.toLocaleString()], ['最大ダメージ', fmt(r.stats.maxHit)], ['最大コンボ', r.stats.maxCombo], ['経過時間', fmtTime(r.stats.time)]);
-    $('tab-stats').innerHTML = `<button class="btn ghost st-more">${icon('stats')}<span>詳しい能力・発動中の効果</span></button><div class="stat-table">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
+    // 火力の内訳 (数秒ごとに計算し直す)
+    const now = performance.now();
+    if (!this.bdCache || now - this.bdCache.t > 4000 || this.bdCache.run !== r) this.bdCache = { t: now, run: r, bd: g.damageBreakdown() };
+    const bd = this.bdCache.bd;
+    let bdHtml = '';
+    if (bd && bd.base) {
+      const L10 = Math.log10;
+      const tapDps = S.noTap ? -Infinity : bd.base.tap + L10(6 * g.comboMul());
+      const parts = [['手動の光撃 (毎秒6回の目安)', tapDps, '#5ef0ff'], ['自動光撃', bd.base.as > -Infinity ? bd.base.as + L10(g.comboMul()) : -Infinity, '#ffe9a8'], ['衛星', bd.base.auto, '#7dffb2']];
+      const mx = Math.max(...parts.map((p) => p[1]));
+      const tot = parts.reduce((a, p) => a + (p[1] > -Infinity ? 10 ** (p[1] - mx) : 0), 0) || 1;
+      const share = parts.map(([n, v, c]) => [n, v > -Infinity ? 10 ** (v - mx) / tot : 0, c]);
+      bdHtml = `<div class="dmg-box"><h4>${icon('stats')}火力の割合</h4><div class="dmg-bar">${share.map(([n, f, c]) => `<i style="width:${(f * 100).toFixed(1)}%;background:${c}"></i>`).join('')}</div>
+        <div class="dmg-leg">${share.map(([n, f, c]) => `<span><i style="background:${c}"></i>${n} <b>${(f * 100).toFixed(0)}%</b></span>`).join('')}</div>
+        <h4>${icon('boost')}要素ごとの倍率 <small>(外した場合との比較)</small></h4>
+        <div class="dmg-rows">${bd.rows.map((x) => `<div class="k">${x.name}</div><div class="v">光撃 <b>${fmtMulLog(Math.max(0, x.tap))}</b> 衛星 <b>${fmtMulLog(Math.max(0, x.auto))}</b>${bd.base.as > -Infinity ? ` 自動 <b>${fmtMulLog(Math.max(0, x.as))}</b>` : ''}</div>`).join('')}</div></div>`;
+    }
+    if (g.asUnlocked()) {
+      rows.splice(2, 0, ['自動光撃', g.asOn ? `${g.asRate().toFixed(1)}回/秒 ・ 1撃 ${fmt(N.fromLog(g.asHitLog()))}` : 'OFF'],
+        ['自動光撃の会心率・段階', `+${(S.asCrit * 100).toFixed(0)}% ・ +${S.asTier}`]);
+    }
+    rows.unshift(['ビルド共鳴', (r.builds || []).length ? r.builds.map((id) => `<span class="bld-chip" style="--bc:${BUILD_MAP[id].color}">${BUILD_MAP[id].name}</span>`).join('') : '<span class="dim">なし</span>']);
+    if (S.chase > 0) rows.push(['追撃', `${(S.chase * 100).toFixed(0)}% ・ 威力${(S.chaseMul * 100).toFixed(0)}% ・ 連鎖${S.chaseChain}`]);
+    if (S.exec > 0) rows.push(['処刑', `HP${(S.exec * 100).toFixed(1)}%以下 ・ とどめ×${S.execMul.toFixed(1)}`]);
+    if (S.wpMul > 1) rows.push(['弱点看破', `${S.wpEvery}秒ごと ${S.wpDur.toFixed(1)}秒 ×${S.wpMul.toFixed(1)}`]);
+    if (S.tierUp > 0) rows.push(['上位会心', (S.tierUp * 100).toFixed(1) + '%']);
+    $('tab-stats').innerHTML = `<button class="btn ghost st-more">${icon('stats')}<span>詳しい能力・発動中の効果</span></button><button class="btn ghost st-builds">${icon('compare')}<span>ビルドの型 (16種)</span></button>${bdHtml}<div class="stat-table">${rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('')}</div>`;
     $('tab-stats').querySelector('.st-more').addEventListener('click', () => { this.app.sound.ui(); this.showStatsDetail(); });
+    $('tab-stats').querySelector('.st-builds').addEventListener('click', () => { this.app.sound.ui(); this.showBuilds(); });
   }
 
   // ───────── 毎フレーム更新 ─────────

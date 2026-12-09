@@ -78,7 +78,7 @@ export function baseStats() {
     lgCritAdd: 0, lgElemAdd: 0, tagAdd: {}, kindLg: {}, bossAb: {}, hpLgAdd2: 0, satMax: 8, mirrorSats: false,
     noGolden: false, judgement: false, runLimit: 0, deepHp: 0, allMats: false, oneLife: false, noTap: false, areaCut: 0,
     // ── v3.1 (通常強化の拡張・自動光撃) ──
-    asRateMul: 1, asLg: 0, asTier: 0, asCrit: 0, asChase: false, asComboK: 0.5,
+    asRateMul: 1, asLg: -0.30103, asTier: 0, asCrit: 0, asChase: false, asComboK: 0.25,
     chase: 0, chaseMul: 0.5, chaseChain: 0, chaseTier: 0, tierUp: 0,
     exec: 0, execMul: 1, execElite: false, pierce: 0, weakBonus: 0, wpDur: 0, wpMul: 1, wpEvery: 8,
   };
@@ -441,7 +441,7 @@ export const CARDS = [
     desc: () => `コンボが途切れなくなる。コンボの効果×3。`,
     apply: (S) => { S.comboNoBreak = true; S.comboPer *= 3; } },
   { id: 're_symphony', name: '交響曲', tag: 'combo', r: 'D', max: 1,
-    desc: () => `コンボ500ごとに全ダメージ×10(乗算で累積)。`,
+    desc: () => `コンボ500ごとに全ダメージ×10(乗算で累積・コンボ5000まで)。`,
     apply: (S) => { S.comboK += 1 / 500; } },
 
   // ── 虚 ──
@@ -707,14 +707,14 @@ export const UPGRADES = [
       [1000, '衛星の攻撃が属性効果を起こす', (S) => { S.autoElem = true; }], [3000, '衛星DPS×100', (S) => { S.lgAuto += 2; }]] },
   { id: 'asPow', cat: 'atk', name: '自動光撃・威力', icon: 'laser', desc: '自動光撃のダメージ', start: 0, need: 8, as: true,
     ...upCost(8, 500, 100, 0.6), max: 100, aw: 1.6,
-    eff: (L) => `×${f1(10 ** (LGU(1 + 0.25 * L) + Math.floor(L / 10) * LGU(1.5)))}`,
-    apply: (S, L) => { S.asLg += LGU(1 + 0.25 * L) + Math.floor(L / 10) * LGU(1.5); },
-    miles: [[50, '自動光撃でも追撃が起こる', (S) => { S.asChase = true; }], [150, '自動光撃の会心段階+1', (S) => { S.asTier += 1; }],
-      [400, '自動光撃のコンボが1回ごとに溜まる', (S) => { S.asComboK = 1; }]] },
+    eff: (L) => `×${f1(0.5 * 10 ** (LGU(1 + 0.04 * L) + Math.floor(L / 25) * LGU(1.25)))} (光撃比)`,
+    apply: (S, L) => { S.asLg += LGU(1 + 0.04 * L) + Math.floor(L / 25) * LGU(1.25); },
+    miles: [[25, '自動光撃でも追撃が起こる', (S) => { S.asChase = true; }], [50, '自動光撃の会心段階+1', (S) => { S.asTier += 1; }],
+      [100, '自動光撃のコンボが溜まりやすい・ラッシュも溜まる', (S) => { S.asComboK += 0.25; S.asRush = true; }]] },
   { id: 'multi', cat: 'atk', name: '多重攻撃', icon: 'combo', desc: '1回の攻撃が複数回当たる確率', start: 0, need: 20,
     ...upCost(20, 300, 60), max: 60, aw: 2.4,
-    eff: (L) => `+${pc(0.02 * L)}`, apply: (S, L) => { S.doubleHit += 0.02 * L; },
-    miles: [[30, '多重攻撃+20%', (S) => { S.doubleHit += 0.2; }], [60, '追加の攻撃も会心しやすい(会心率+10%)', (S) => { S.critChance += 0.1; }]] },
+    eff: (L) => `+${pc(0.01 * L)}`, apply: (S, L) => { S.doubleHit += 0.01 * L; },
+    miles: [[30, '多重攻撃+10%', (S) => { S.doubleHit += 0.1; }], [60, '追加の攻撃も会心しやすい(会心率+10%)', (S) => { S.critChance += 0.1; }]] },
   { id: 'chase', cat: 'atk', name: '追撃', icon: 'chain', desc: '攻撃のあとに追撃が発生する確率', start: 0, need: 30,
     ...upCost(30, 300, 40), max: 40, aw: 2.4,
     eff: (L) => `${pc(0.015 * L)}・威力${pc(0.5 + 0.025 * L)}`, apply: (S, L) => { S.chase += 0.015 * L; S.chaseMul += 0.025 * L; },
@@ -722,8 +722,8 @@ export const UPGRADES = [
       [40, '追撃の会心段階+1', (S) => { S.chaseTier += 1; }]] },
   { id: 'boss', cat: 'atk', name: 'ボス特攻', icon: 'sword', desc: 'ボスへのダメージ', start: 0, need: 40,
     ...upCost(40, 400, 50), max: 50, aw: 2.2,
-    eff: (L) => `×${f1((1 + 0.3 * L) * 2 ** Math.floor(L / 10))}`,
-    apply: (S, L) => { S.bossDmgMul *= (1 + 0.3 * L) * 2 ** Math.floor(L / 10); },
+    eff: (L) => `×${f1((1 + 0.2 * L) * 1.5 ** Math.floor(L / 10))}`,
+    apply: (S, L) => { S.bossDmgMul *= (1 + 0.2 * L) * 1.5 ** Math.floor(L / 10); },
     miles: [[25, 'ボスの制限時間+3秒', (S) => { S.bossTime += 3; }], [50, 'ボスの制限時間+5秒', (S) => { S.bossTime += 5; }]] },
   { id: 'exec', cat: 'atk', name: '処刑', icon: 'skull', desc: '残りHPが少ない敵へのとどめ', start: 0, need: 110,
     ...upCost(110, 450, 30), max: 30, aw: 2.6,
@@ -737,20 +737,20 @@ export const UPGRADES = [
     miles: [[20, '会心率+5%', (S) => { S.critChance += 0.05; }], [40, '会心倍率+1', (S) => { S.critDmg += 1; }]] },
   { id: 'critDmg', cat: 'crit', name: '会心倍率', icon: 'star', desc: '会心1段階ごとのダメージ倍率', start: 0, need: 15,
     ...upCost(15, 250, 50), max: 50, aw: 2.3,
-    eff: (L) => `+${f1(0.2 * L)}`, apply: (S, L) => { S.critDmg += 0.2 * L; },
-    miles: [[25, '会心倍率×1.2', (S) => { S.critDmgMul *= 1.2; }], [50, '会心倍率×1.3', (S) => { S.critDmgMul *= 1.3; }]] },
+    eff: (L) => `+${f1(0.1 * L)}`, apply: (S, L) => { S.critDmg += 0.1 * L; },
+    miles: [[25, '会心倍率×1.1', (S) => { S.critDmgMul *= 1.1; }], [50, '会心倍率×1.2', (S) => { S.critDmgMul *= 1.2; }]] },
   { id: 'tierUp', cat: 'crit', name: '上位会心', icon: 'transcend', desc: '会心が1段階上がる確率 (連続で上がることもある)', start: 0, need: 90,
     ...upCost(90, 400, 30), max: 30, aw: 2.5,
-    eff: (L) => `${pc(0.01 * L)}`, apply: (S, L) => { S.tierUp += 0.01 * L; },
-    miles: [[15, '上位会心+5%', (S) => { S.tierUp += 0.05; }], [30, '会心段階の上限+1', (S) => { S.tierCap += 1; }]] },
+    eff: (L) => `${pc(0.006 * L)}`, apply: (S, L) => { S.tierUp += 0.006 * L; },
+    miles: [[15, '上位会心+3%', (S) => { S.tierUp += 0.03; }], [30, '会心段階の上限+1', (S) => { S.tierCap += 1; }]] },
   { id: 'combo', cat: 'crit', name: '共鳴', icon: 'wave', desc: 'コンボの上限', start: 0,
     ...upCost(5, 160, 40, 1.4), max: 40, aw: 2.2,
     eff: (L) => `+${2 * L}`, apply: (S, L) => { S.comboCap += 2 * L; },
     miles: [[20, 'コンボ上限+20', (S) => { S.comboCap += 20; }], [40, 'コンボ上限+40', (S) => { S.comboCap += 40; }]] },
   { id: 'comboPow', cat: 'crit', name: 'コンボ倍率', icon: 'combo', desc: 'コンボ1あたりのダメージ', start: 0, need: 25,
     ...upCost(25, 250, 40), max: 40, aw: 2.4,
-    eff: (L) => `+${f1(0.15 * L)}%`, apply: (S, L) => { S.comboPer += 0.0015 * L; },
-    miles: [[20, 'コンボ100以上で全ダメージ×2', (S) => { S.comboHigh += 1; }], [40, 'コンボの効果×1.5', (S) => { S.comboPer *= 1.5; }]] },
+    eff: (L) => `+${f1(0.1 * L)}%`, apply: (S, L) => { S.comboPer += 0.001 * L; },
+    miles: [[20, 'コンボ100以上で全ダメージ×1.5', (S) => { S.comboHigh += 0.5; }], [40, 'コンボの効果×1.25', (S) => { S.comboPer *= 1.25; }]] },
   { id: 'comboTime', cat: 'crit', name: 'コンボ維持', icon: 'hourglass', desc: 'コンボが途切れるまでの猶予', start: 0, need: 60,
     ...upCost(60, 200, 20), max: 20, aw: 2.6,
     eff: (L) => `+${f1(0.08 * L)}秒`, apply: (S, L) => { S.comboWindow += 0.08 * L; },
@@ -758,8 +758,8 @@ export const UPGRADES = [
   // ── 速度 ──
   { id: 'asSpd', cat: 'spd', name: '自動光撃・速度', icon: 'auto', desc: '自動光撃の攻撃回数', start: 0, need: 8, as: true,
     ...upCost(8, 700, 200, 0.4), max: 200, aw: 1.6,
-    eff: (L) => `毎秒${f1((1 + 0.06 * L) * 1.25 ** Math.floor(L / 25))}回`, apply: () => {},
-    miles: [[25, '攻撃回数×1.25 (以後25Lvごと)', () => {}], [100, '自動光撃の会心率+10%', (S) => { S.asCrit += 0.1; }], [200, '自動光撃のダメージ×10', (S) => { S.asLg += 1; }]] },
+    eff: (L) => `毎秒${f1(asBaseRate(L))}回`, apply: () => {},
+    miles: [[50, '自動光撃のコンボが溜まりやすい', (S) => { S.asComboK += 0.15; }], [100, '自動光撃の会心率+10%', (S) => { S.asCrit += 0.1; }], [200, '自動光撃のダメージ×3', (S) => { S.asLg += LGU(3); }]] },
   { id: 'satSpd', cat: 'spd', name: '衛星加速', icon: 'wind', desc: '衛星の攻撃速度', start: 0, need: 70,
     ...upCost(70, 400, 40), max: 40, aw: 2.5,
     eff: (L) => `+${pc(0.04 * L)}`, apply: (S, L) => { S.satSpd += 0.04 * L; },
@@ -808,7 +808,7 @@ export const UPGRADES = [
     miles: [[25, '費用-10%', (S) => { S.costMul *= 0.9; }]] },
 ];
 /** 自動光撃の基礎の攻撃回数 (毎秒) */
-export function asBaseRate(L) { return (1 + 0.06 * L) * 1.25 ** Math.floor(L / 25); }
+export function asBaseRate(L) { return 1 + 0.045 * L; }
 export const AS_UNLOCK = 8;
 export const UPGRADE_MAP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 
