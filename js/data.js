@@ -706,7 +706,7 @@ export const UPGRADES = [
     miles: [[100, '衛星の攻撃速度+20%', (S) => { S.satSpd += 0.2; }], [300, '衛星の攻撃でも会心する', (S) => { S.autoCrit = true; }],
       [1000, '衛星の攻撃が属性効果を起こす', (S) => { S.autoElem = true; }], [3000, '衛星DPS×100', (S) => { S.lgAuto += 2; }]] },
   { id: 'asPow', cat: 'atk', name: '自動光撃・威力', icon: 'laser', desc: '自動光撃のダメージ', start: 0, need: 8, as: true,
-    ...upCost(8, 500, 100, 0.6), max: 100, aw: 1.6,
+    ...upCost(8, 500, 100, 0.6), max: 100, aw: 2.2,
     eff: (L) => `×${f1(0.5 * 10 ** (LGU(1 + 0.04 * L) + Math.floor(L / 25) * LGU(1.25)))} (光撃比)`,
     apply: (S, L) => { S.asLg += LGU(1 + 0.04 * L) + Math.floor(L / 25) * LGU(1.25); },
     miles: [[25, '自動光撃でも追撃が起こる', (S) => { S.asChase = true; }], [50, '自動光撃の会心段階+1', (S) => { S.asTier += 1; }],
@@ -757,7 +757,7 @@ export const UPGRADES = [
     miles: [[10, '途切れてもコンボが半分残る', (S) => { S.comboKeep = true; }], [20, 'コンボ上限+50', (S) => { S.comboCap += 50; }]] },
   // ── 速度 ──
   { id: 'asSpd', cat: 'spd', name: '自動光撃・速度', icon: 'auto', desc: '自動光撃の攻撃回数', start: 0, need: 8, as: true,
-    ...upCost(8, 700, 200, 0.4), max: 200, aw: 1.6,
+    ...upCost(8, 700, 200, 0.4), max: 200, aw: 2.2,
     eff: (L) => `毎秒${f1(asBaseRate(L))}回`, apply: () => {},
     miles: [[50, '自動光撃のコンボが溜まりやすい', (S) => { S.asComboK += 0.15; }], [100, '自動光撃の会心率+10%', (S) => { S.asCrit += 0.1; }], [200, '自動光撃のダメージ×3', (S) => { S.asLg += LGU(3); }]] },
   { id: 'satSpd', cat: 'spd', name: '衛星加速', icon: 'wind', desc: '衛星の攻撃速度', start: 0, need: 70,

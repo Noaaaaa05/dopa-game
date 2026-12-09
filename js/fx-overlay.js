@@ -44,6 +44,9 @@ export function playPrestigeAnim(k, { color = '#9ff3ff', color2 = '#c58bff', sho
   const ring = (r, w, col, a) => { c.strokeStyle = `rgba(${col},${a})`; c.lineWidth = w; c.beginPath(); c.arc(cx, cy, Math.max(0.1, r), 0, TAU); c.stroke(); };
   const frame = (now) => {
     if (done) return;
+    try { draw(now); } catch (e) { console.warn('prestige fx', e); finish(); }
+  };
+  const draw = (now) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     t += dt;
     const p = Math.min(1, t / dur);
@@ -97,7 +100,7 @@ export function playPrestigeAnim(k, { color = '#9ff3ff', color2 = '#c58bff', sho
         for (let i = 0; i < 3; i++) {
           c.save(); c.translate(cx, cy - 20); c.scale(1, 0.28 + i * 0.05);
           c.strokeStyle = `rgba(${i === 1 ? C2 : C1},${0.8 * e})`; c.lineWidth = 6 - i * 1.5;
-          c.beginPath(); c.arc(0, 0, (120 + i * 46) * e + Math.sin(t * 2 + i) * 4, 0, TAU); c.stroke();
+          c.beginPath(); c.arc(0, 0, Math.max(0.1, (120 + i * 46) * e + Math.sin(t * 2 + i) * 4), 0, TAU); c.stroke();
           c.restore();
         }
         for (const sd of [-1, 1]) {
@@ -177,7 +180,7 @@ export function playPrestigeAnim(k, { color = '#9ff3ff', color2 = '#c58bff', sho
           ring(32 + imp * 30, 2, '255,220,180', imp);
         } else {
           glow(cx, cy, M * (0.2 + bang), '255,255,255', 0.9 * (1 - bang));
-          for (let i = 0; i < 6; i++) { c.strokeStyle = `hsla(${i * 60 + t * 120},100%,70%,${1 - bang})`; c.lineWidth = 8 * (1 - bang) + 1; c.beginPath(); c.arc(cx, cy, bang * M * (0.4 + i * 0.12), 0, TAU); c.stroke(); }
+          for (let i = 0; i < 6; i++) { c.strokeStyle = `hsla(${i * 60 + t * 120},100%,70%,${1 - bang})`; c.lineWidth = 8 * (1 - bang) + 1; c.beginPath(); c.arc(cx, cy, Math.max(0.1, bang * M * (0.4 + i * 0.12)), 0, TAU); c.stroke(); }
           for (const s of pts) {
             const d = s.d * bang * 1.4 * s.sp;
             c.fillStyle = `hsla(${(s.a * 57) % 360},90%,80%,${1 - bang})`;
@@ -191,5 +194,7 @@ export function playPrestigeAnim(k, { color = '#9ff3ff', color2 = '#c58bff', sho
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  // 万一描画が止まっても (タブの非表示など) 一定時間で必ず閉じる
+  setTimeout(finish, (dur + 1.5) * 1000);
   return { skip: finish, dur };
 }

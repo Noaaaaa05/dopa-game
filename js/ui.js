@@ -675,6 +675,12 @@ export class UI {
 
   // ───────── バナー・トースト・ヒント ─────────
   banner(main, sub = '', cls = '', dur = 1600) {
+    // 星紋の大演出 (中央のカットイン) の最中は重ならないよう、終わってから出す (最新の1件だけ)
+    if (cls !== 'combo-b' && cls !== 'warn' && document.querySelector('#app > .rfx:not(.out)')) {
+      clearTimeout(this._bannerQ);
+      this._bannerQ = setTimeout(() => this.banner(main, sub, cls, dur), 900);
+      return;
+    }
     const layer = $('banner-layer');
     if (cls !== 'combo-b') layer.querySelectorAll('.banner:not(.combo-b)').forEach((b) => b.remove());
     const el = h(`<div class="banner ${cls}" style="animation-duration:${dur}ms"><span class="b-main"></span>${sub ? '<span class="b-sub"></span>' : ''}</div>`);
@@ -686,7 +692,10 @@ export class UI {
   toast(title, sub = '', ico = 'trophy', cls = 'ach', dur = 2800) {
     const root = $('toast-root');
     // ゲーム中は敵のHPバーを隠さないよう、バトル領域の下端に表示する
-    if (document.body.classList.contains('ingame')) {
+    // 画面 (シート) が開いているときはその内容に重ならないよう上端に出す
+    const modalOpen = !!$('modal-root').querySelector('.modal:not(.closing)');
+    root.classList.toggle('top', modalOpen);
+    if (document.body.classList.contains('ingame') && !modalOpen) {
       const b = $('battle').getBoundingClientRect();
       root.style.bottom = Math.max(8, window.innerHeight - b.bottom + 10) + 'px';
     } else root.style.bottom = '';

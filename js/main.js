@@ -2,6 +2,13 @@
 import { BUILD_MAP } from './builds.js';
 import { TitleBg } from './title-bg.js';
 import { playPrestigeAnim } from './fx-overlay.js';
+
+// 演出の計算誤差で半径が負になっても Canvas が例外で止まらないようにする
+if (typeof CanvasRenderingContext2D !== 'undefined') {
+  const P = CanvasRenderingContext2D.prototype, arc = P.arc, ell = P.ellipse;
+  P.arc = function (x, y, r, a0, a1, ccw) { return arc.call(this, x, y, r > 0 ? r : 0, a0, a1, ccw); };
+  if (ell) P.ellipse = function (x, y, rx, ry, rot, a0, a1, ccw) { return ell.call(this, x, y, rx > 0 ? rx : 0, ry > 0 ? ry : 0, rot, a0, a1, ccw); };
+}
 import { Game } from './game.js';
 import { Renderer } from './render.js';
 import { UI } from './ui.js';
@@ -356,7 +363,16 @@ class App {
       if (miles && miles.length) {
         const u = UPGRADE_MAP[id];
         ui.flashUpgrade(id);
-        if (!auto || this.settings.fx === 'high') ui.toast(`★ ${u.name} 節目ボーナス`, miles.join('・'), 'boost', 'core', 2200);
+        if (!auto || this.settings.fx === 'high') {
+          // まとめ買い・自動購入で同時に複数の節目に届いたときは1つの通知にまとめる
+          (this._miles = this._miles || []).push([u.name, miles.join('・')]);
+          clearTimeout(this._milesT);
+          this._milesT = setTimeout(() => {
+            const l = this._miles; this._miles = [];
+            if (l.length === 1) ui.toast(`★ ${l[0][0]} 節目ボーナス`, l[0][1], 'boost', 'core', 2200);
+            else ui.toast(`★ 節目ボーナス ×${l.length}`, l.map((x) => `${x[0]}: ${x[1]}`).join(' / '), 'boost', 'core', 2800);
+          }, 150);
+        }
         if (inGame()) R().onMilestone(id);
         snd.limitBreak();
       } else if (milestone && !auto) {
@@ -551,8 +567,16 @@ class App {
 
   // ───────── ループ ─────────
   loop(ts) {
+    // 次のフレームを先に予約し、1フレームで例外が起きてもゲーム全体が止まらないようにする
+    requestAnimationFrame((t) => this.loop(t));
     // FPS 上限 (30 の時は1フレームおきに処理して発熱・電池を抑える)
-    if (this.fpsCap === 30 && ts - this.last < 1000 / 34) { requestAnimationFrame((t) => this.loop(t)); return; }
+    if (this.fpsCap === 30 && ts - this.last < 1000 / 34) return;
+    try { this.step(ts); } catch (e) {
+      this.loopErr = (this.loopErr || 0) + 1;
+      if (this.loopErr <= 3) console.error('frame error', e);
+    }
+  }
+  step(ts) {
     const dt = Math.min(0.1, Math.max(0, (ts - this.last) / 1000));
     this.last = ts;
     if (!this.paused && !document.hidden) {
@@ -591,7 +615,6 @@ class App {
       this.saveAcc += dt;
       if (this.saveAcc > 10) { this.saveAcc = 0; this.save(); }
     }
-    requestAnimationFrame((t) => this.loop(t));
   }
 
   onVisibility() {

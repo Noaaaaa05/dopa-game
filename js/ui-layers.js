@@ -553,7 +553,11 @@ export const LayerUI = {
     const c = CARD_MAP[d.id];
     if (!c) return;
     const R = RARITY[c.r];
-    const big = R.rank >= 5 || d.fusion || (d.evolved && d.evo >= 2);
+    let big = R.rank >= 5 || d.fusion || (d.evolved && d.evo >= 2);
+    // 自動選択などで立て続けに取ったときは、大演出を3秒に1回までにして残りは帯表示にする
+    const now = performance.now();
+    if (big && now - (this._rfxT || 0) < 3000) big = false;
+    if (big) this._rfxT = now;
     if (c.hidden && d.isNew) this.banner('隠し星紋 発見', c.name, 'gold', 2200);
     if (!big) {
       if (R.rank >= 4 || d.evolved) { this.app.sound.rareGet(4); if (!(c.hidden && d.isNew)) this.banner(d.evolved ? `${EVO_NAMES[d.evo]}${c.name}` : c.name, d.evolved ? '星紋が進化した' : `${R.name}の星紋`, 'gold', 1600); }
@@ -562,6 +566,8 @@ export const LayerUI = {
     this.app.sound.rareGet(Math.max(5, R.rank));
     const label = d.fusion ? '融合星紋' : d.evolved ? '星紋覚醒' : `${R.name}の星紋`;
     const el = h(`<div class="rfx r-${c.r}" style="--rc:${R.color};--tc:${TAGS[c.tag].color}"><div class="rfx-rays"></div><div class="rfx-in"><small>${label}${d.isNew ? ' ・ 初発見' : ''}</small><b>${d.evolved ? EVO_NAMES[d.evo] : ''}${c.name}</b></div></div>`);
+    // 連続で取得したときは重ねず、最新の1枚だけを見せる
+    document.querySelectorAll('#app > .rfx').forEach((x) => x.remove());
     $('app').appendChild(el);
     setTimeout(() => el.classList.add('out'), 1700);
     setTimeout(() => el.remove(), 2200);
